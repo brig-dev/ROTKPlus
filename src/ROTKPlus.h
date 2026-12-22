@@ -17,8 +17,9 @@
 #include <windows.h>
 #include <stdint.h>
 #include <string>
+#include <vector>
 
-#define ROTKPLUS_VERSION "1.5.1"
+#define ROTKPLUS_VERSION "1.5.2"
 
 // --- one source for MSVC and g++ ----------------------------------------------------------------------------------
 // Inline assembly, Intel syntax, one instruction per ASM(...) line between ASM_BEGIN and ASM_END: MSVC reads every line
@@ -105,13 +106,29 @@ void IniText(const char* section, const char* key, char* out, size_t n);   // ""
 
 // --- Coop.cpp: third and fourth player ------------------------------------------------------------------------
 bool CoopInstall();
-extern volatile int g_spawningP3 ASM_EXTERN(g_spawningP3);   // 1 or 2 while the third or fourth player is handled
+extern volatile int g_spawningP3 ASM_EXTERN(g_spawningP3);
+extern volatile int g_spawningP2 ASM_EXTERN(g_spawningP2);   // 1 while player 2 is created (Coop.cpp)
+bool CoopSameHeroReady();         // Coop.cpp: two players of one hero (Faramir and Éowyn) get their own index
+void EowynVoice(int player, int state);   // Eowyn.cpp: a player's new state (her voice when the player is her)
+bool EowynPlayerIs(int player, int& place, int& look);   // Eowyn.cpp: player 1-4's place on the turntable and look
+bool EowynSauronReady();   // Eowyn.cpp: Sauron was made from the player's Two Towers disc
+const char* EowynCharacterName(int player);   // Eowyn.cpp: player 1-4's character ("Sauron", "Witch-king"), null for a hero's own
+bool EowynIsPlayer(int player);   // Eowyn.cpp: player 1-4 is Éowyn (0: some player)
+bool EowynWithFaramir();          // Eowyn.cpp: Faramir and Éowyn both played
+bool EowynSharesOk(int player);
+bool EowynFrontFree(int hero, int player);   // Eowyn.cpp: the character shown for a taken hero is free for the player   // Eowyn.cpp: player 1-4 may have hero 8 next to another player of hero 8
+int  EowynStatHero(int hero, int player = 0);   // Eowyn.cpp: 9 for Éowyn's player
+void HeroesAsked(int player);     // Heroes.cpp: the game asked for player 1-4's hero (whose records follow)   // 1 or 2 while the third or fourth player is handled
 int  HeroOfSlot(int slot);
 const char* CoopLevelFile();     // the level being played, as its package ("min00"), "" for the menu        // hero of an extra player (slot 2 = third, 3 = fourth) in the current level, -1 none
 
 // --- Spawners.cpp: more enemies and allies in the campaign (factor in tenths: 10 as in the game ... 30)
 void SupportDumpScriptRing(const char* level);   // Support.cpp, [Diag] ScriptRing=1
 void SpawnersConfigure(bool single, int factorTenths, int allyTenths);   // allies: 0 = as the enemies
+// Boxes.cpp: the game's 576 collision boxes (free now; the fewest free in this level)
+void BoxesInstall();
+int  BoxesFree();
+int  BoxesFewest(bool reset);
 
 // --- Pads.cpp: controllers of the third and fourth player (SDL3) -----------------------------------------------
 bool PadsInstall(const char* padName);
@@ -142,6 +159,7 @@ struct MultiChoice {
     bool versus = false;       // a versus game (otherwise the campaign)
     bool teams = false, enemies = true, timed = false;
     int  lives = 2, minutes = 3, rounds = 1, team1 = 12;   // rounds 1, 3 or 5; team1 the two players of team 1 (12, 13, 14)
+    bool oneVsAll = false;     // one against all: one player alone against the others (Pvp.cpp)
 };
 
 // --- Pvp.cpp: versus mode ------------------------------------------------------------------------------------------
@@ -152,6 +170,8 @@ int         PvpChoicePlayers();               // players of the Versus entry's c
 void        PvpChoiceStep(int dir);           // left/right on the Versus entry: the next choice (+1) or the previous one
 std::string PvpChoiceLabel(const std::string& label);   // "Versus: 2 vs 2, heroes only" and the like
 void        PvpConfigure(const MultiChoice& m);   // the Multiplayer page's choice
+bool        PvpSauronGame();                  // Sauron against all chosen: player 1 must take Sauron or one of his
+void        PvpScaleHit(const uint8_t* who, int* amount, const uint8_t* by);   // one against all: the lone player's blows
 void        PvpOnPlayerHit(int attacker, int victim, bool down);   // Players.cpp: a player hit another one
 bool        PvpInGame();                      // a versus game is being played (Hud.cpp: the shared lives are hidden)
 bool        PvpHeroesOnlyGame();              // ... with the heroes only (Hud.cpp: the level's enemy bar is hidden too)
@@ -170,6 +190,27 @@ bool        ScreensMapFilter(int& input);     // the map's input (Pvp.cpp, MapMo
 std::string LangText(int id, int n = 0, const char* hero = "", const char* label = "");
 
 std::string LangCode();                       // language of the mod's texts: "en", "it", ...
+void        EowynInstall(bool coopHooksTheList);   // Eowyn.cpp: [General] Eowyn=1, Eowyn in Faramir's place
+void        EowynPackages(int count, char (*path)[64]);
+void        EowynProbeInstall();                       // [Diag] CharSelProbe=1: the menu's characters and the turntable
+void        EowynProbeCreated(uint32_t tmpl, int spawned, uint32_t made);
+void        EowynProbeFrame();
+void        EowynCreated(uint32_t tmpl, uint32_t made);
+void        HeroesInstall();                            // Heroes.cpp: records of their own for heroes 9 (Éowyn) and 10
+void        HeroesFrame();                              // Heroes.cpp: every frame (Éowyn's records in Faramir's place)
+int         HeroesLevelOf(int place);                  // Heroes.cpp: a place's level (9 Éowyn, 10 Sauron)
+int         HeroesLevel(bool eowyn);                    // Heroes.cpp: Faramir's or Éowyn's level, as the game shows it
+void        EowynChoice(int player, int hero);            // a hero chosen (player 1-4): hero 8 with her in front is Éowyn
+void        EowynAfterDraw(uint32_t e);
+void        PlayersDrawCostumeHint(uint8_t* tpl, float x, float top, float bottom);   // Players.cpp: the costume arrows
+float       PlayersTextWidth(const uint8_t* label, const char* s);                  // Players.cpp: in a label's font
+const char* PlayersLookName(int which, bool brief = false);   // brief: for the score's and shop's boxes                  // Players.cpp: a look's name in the game's language
+int         ScreensOnlySlot();                           // Screens.cpp: an extra player's slot in its turn, -1 otherwise
+void        ScreensGameAction(int action);               // Screens.cpp: an action to the screen's own handler
+void        EowynAfterAction(int action);               // Eowyn.cpp: after the screen's handler had an action                 // Hud.cpp: after a root is drawn
+DWORD       EowynLastAction();
+bool        EowynMenuAction(int action);                // the character select's actions: true when Eowyn.cpp takes it
+int         CharSelTurnPlayer(int player);                // Screens.cpp: the player choosing (3 or 4 in their turns)   // every character made (the tenth hero copies Faramir's figure)   // the list of a level's files, before the game loads them
 std::string LangGameText(const char* key);    // the game's own text for a key, in its language ("" if none)
 
 // --- Hud.cpp: HUD of the third and fourth player -----------------------------------------------------------------
@@ -217,15 +258,28 @@ bool        PlayersMultiChoice(MultiChoice& m);
 void        PlayersScriptCall(int id, uint32_t code, const float* args);   // Players.cpp: the trace of what the level does
 void        PlayersVictoryKey();                 // Players.cpp: F9 ended the level (not counted as completed)
 void        IconsFrame(bool newLevel);        // Icons.cpp: the portraits taken while playing
+int         EowynFaces(std::string* files, int* heroes, int max);   // Eowyn.cpp: the HUD faces (files, the hero of each)
+bool        EowynSharedHero();                  // Eowyn.cpp: two players of one hero of the game
+std::string EowynFaceOf(int player);              // Eowyn.cpp: the face file of a player's box, "" none
+int         IconsHudOwner(int player);        // Icons.cpp: whose box the HUD draws now (1-4, 0 none); the one before
+void        IconsForgetBacks();               // Icons.cpp: the menu loaded again (its shop pictures are new textures)
+bool        EowynHasShopBacks();              // Eowyn.cpp: costumes with a shop picture of their own
+const std::vector<uint8_t>* EowynShopBack(unsigned long long fingerprint);   // Eowyn.cpp: a costume's shop picture (DXT1)
 void        PlayersFrame();                   // keyboard of the name editor
 void        PlayersAfterDraw(uint32_t e);     // draws the page after the main menu's root
+bool        SupportNearestEnemy(int p, float* dx, float* dz, float* dist);   // Support.cpp ([Debug] AutoFight)
+int         CoopLastLevelMove(DWORD* at);   // Coop.cpp: how many times the level moved players 1 and 2, the last when
+void        NightmareInstall();                       // Nightmare.cpp
+void        NightmareFrame(bool inLevel);
+void        NightmareConfigure(int degree);           // the nightmare chosen on the pages (0 off .. 2)
+void        NightmareHit(int damage);                 // Players.cpp: a player hit by an enemy
 void        PlayersLevelStart(const char* level);   // a game level is being loaded ("min02")
 void        PlayersLevelLeave(bool won);      // the level is left (won = towards the score screen)
 void        PlayersOnFall(uint32_t c);        // a player enters the "die" state
 // a versus game is over: the winners' slots as bits (0 a draw), what kind of game it was and how it ended (the banner)
 struct PvpResult {
     unsigned winners = 0;
-    bool teams = false, heroesOnly = false, timed = false;
+    bool teams = false, heroesOnly = false, timed = false, oneVsAll = false;
     int  lives = 0, minutes = 0, rounds = 1;
     std::string text;            // "The Team of the Sun wins the Cup! (2 - 0)" and the like
 };

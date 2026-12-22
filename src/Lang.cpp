@@ -25,10 +25,10 @@ namespace {
 
 // Coop, Pvp, Players, Player, Winner, Draw, Teams, HeroesOnly, TeamWinner, Team, And, TeamSun, TeamMoon, and the versus
 // game's messages: KnockDown, Fell, Out, RoundWinner, RoundDraw, Round, CupWinner, OutShort, TimeUp, TeamCupWinner (a
-// team's name takes an article in some languages), Elim, and the players' boxes: LifeOne, Lives, PointOne, Points. The
+// team's name takes an article in some languages), Elim, and the players' boxes: LifeOne, Lives, PointOne, Points, and one against all: TeamFellowship, OneAgainstAll. The
 // two teams of a 2 vs 2 are the Sun's and the Moon's (in Tolkien's tales Arien guides the Sun and Tilion the Moon): a
 // pair that fits any language; ROTKPlus.lang.ini can give them other names.
-struct Table { const char* code; const char* texts[29]; };
+struct Table { const char* code; const char* texts[31]; };
 
 const Table kTables[] = {
     { "en", { "Co-op", "Versus", "{label}: {n} players", "Player {n}", "Player {n} wins: {hero}", "Draw",
@@ -36,37 +36,42 @@ const Table kTables[] = {
               "Team of the Sun", "Team of the Moon",
               "{label} downs {hero}", "{label} falls", "{label} is out", "Round {n}: {label} wins", "Round {n}: draw",
               "Round {n}", "{label} wins the Cup!", "out", "Time is up", "{label} wins the Cup!", "{label} knocks out {hero}",
-              "1 life", "{n} lives", "1 point", "{n} points", "Sudden death: the next knock-down wins!" } },
+              "1 life", "{n} lives", "1 point", "{n} points", "Sudden death: the next knock-down wins!",
+              "Fellowship", "{label} ({hero}) against everybody!" } },
     { "it", { "Cooperativo", "Sfida", "{label}: {n} giocatori", "Giocatore {n}", "Vince il giocatore {n}: {hero}", "Pareggio",
               "{label}: 2 contro 2", "{label}, solo eroi", "Vince la {label}", "{label}: {hero}", "{label} e {hero}",
               "Squadra del Sole", "Squadra della Luna",
               "{label} abbatte {hero}", "{label} cade", "{label} e' fuori", "Round {n}: vince {label}", "Round {n}: pareggio",
               "Round {n}", "{label} vince la Coppa!", "fuori", "Tempo scaduto", "La {label} vince la Coppa!", "{label} elimina {hero}",
-              "1 vita", "{n} vite", "1 punto", "{n} punti", "Spareggio: il prossimo abbattimento vince!" } },
+              "1 vita", "{n} vite", "1 punto", "{n} punti", "Spareggio: il prossimo abbattimento vince!",
+              "Compagnia", "{label} ({hero}) contro tutti!" } },
     { "fr", { "Cooperatif", "Defi", "{label} : {n} joueurs", "Joueur {n}", "Le joueur {n} gagne : {hero}", "Egalite",
               "{label} : 2 contre 2", "{label}, heros seuls", "L'{label} gagne",
               "{label} : {hero}", "{label} et {hero}",
               "Equipe du Soleil", "Equipe de la Lune",
               "{label} abat {hero}", "{label} tombe", "{label} est elimine", "Manche {n} : {label} gagne", "Manche {n} : egalite",
               "Manche {n}", "{label} gagne la Coupe !", "elimine", "Temps ecoule", "L'{label} gagne la Coupe !",
-              "{label} elimine {hero}", "1 vie", "{n} vies", "1 point", "{n} points", "Mort subite : la prochaine mise a terre gagne !" } },
+              "{label} elimine {hero}", "1 vie", "{n} vies", "1 point", "{n} points", "Mort subite : la prochaine mise a terre gagne !",
+              "Equipe de la Communaute", "{label} ({hero}) contre tous !" } },
     { "de", { "Koop", "Duell", "{label}: {n} Spieler", "Spieler {n}", "Spieler {n} gewinnt: {hero}", "Unentschieden",
               "{label}: 2 gegen 2", "{label}, nur Helden", "{label} gewinnt", "{label}: {hero}", "{label} und {hero}",
               "Team der Sonne", "Team des Mondes",
               "{label} streckt {hero} nieder", "{label} faellt", "{label} ist raus", "Runde {n}: {label} gewinnt", "Runde {n}: unentschieden",
               "Runde {n}", "{label} gewinnt den Pokal!", "raus", "Zeit abgelaufen", "{label} gewinnt den Pokal!",
-              "{label} schaltet {hero} aus", "1 Leben", "{n} Leben", "1 Punkt", "{n} Punkte", "Sudden Death: der naechste Niederschlag gewinnt!" } },
+              "{label} schaltet {hero} aus", "1 Leben", "{n} Leben", "1 Punkt", "{n} Punkte", "Sudden Death: der naechste Niederschlag gewinnt!",
+              "Team der Gefaehrten", "{label} ({hero}) gegen alle!" } },
     { "es", { "Cooperativo", "Desafio", "{label}: {n} jugadores", "Jugador {n}", "Gana el jugador {n}: {hero}", "Empate",
               "{label}: 2 contra 2", "{label}, solo heroes", "Gana el {label}", "{label}: {hero}", "{label} y {hero}",
               "Equipo del Sol", "Equipo de la Luna",
               "{label} derriba a {hero}", "{label} cae", "{label} queda fuera", "Ronda {n}: gana {label}", "Ronda {n}: empate",
               "Ronda {n}", "{label} gana la Copa!", "fuera", "Tiempo agotado", "El {label} gana la Copa!",
-              "{label} elimina a {hero}", "1 vida", "{n} vidas", "1 punto", "{n} puntos", "Muerte subita: el proximo derribo gana!" } },
+              "{label} elimina a {hero}", "1 vida", "{n} vidas", "1 punto", "{n} puntos", "Muerte subita: el proximo derribo gana!",
+              "Equipo de la Comunidad", "{label} ({hero}) contra todos!" } },
 };
-const char* const kKeys[29] = { "Coop", "Pvp", "Players", "Player", "Winner", "Draw", "Teams", "HeroesOnly", "TeamWinner",
+const char* const kKeys[31] = { "Coop", "Pvp", "Players", "Player", "Winner", "Draw", "Teams", "HeroesOnly", "TeamWinner",
                                 "Team", "And", "TeamSun", "TeamMoon", "KnockDown", "Fell", "Out", "RoundWinner", "RoundDraw",
                                 "Round", "CupWinner", "OutShort", "TimeUp", "TeamCupWinner", "Elim", "LifeOne", "Lives",
-                                "PointOne", "Points", "SuddenDeath" };
+                                "PointOne", "Points", "SuddenDeath", "TeamFellowship", "OneAgainstAll" };
 
 std::string g_lang;       // chosen language code, empty = not decided yet
 bool        g_forced;     // decided by the ini file
@@ -146,10 +151,11 @@ std::string LangGameText(const char* key) { return GameText(key); }
 
 // id: 0 Coop, 1 Pvp, 2 Players, 3 Player, 4 Winner, 5 Draw, 6 Teams, 7 HeroesOnly, 8 TeamWinner, 9 Team, 10 And,
 // 11 TeamSun, 12 TeamMoon, 13 KnockDown, 14 Fell, 15 Out, 16 RoundWinner, 17 RoundDraw, 18 Round, 19 CupWinner,
-// 20 OutShort, 21 TimeUp, 22 TeamCupWinner, 23 Elim, 24 LifeOne, 25 Lives, 26 PointOne, 27 Points, 28 SuddenDeath
+// 20 OutShort, 21 TimeUp, 22 TeamCupWinner, 23 Elim, 24 LifeOne, 25 Lives, 26 PointOne, 27 Points, 28 SuddenDeath,
+// 29 TeamFellowship, 30 OneAgainstAll (one against all: the many's side, the start's banner of the lone player)
 std::string LangText(int id, int n, const char* hero, const char* label)
 {
-    if (id < 0 || id > 28) return "";
+    if (id < 0 || id > 30) return "";
     Detect();
     if (id == 3 && !g_gameLabel.empty() && !g_forced) {   // "Player N" exactly as the game writes it
         std::string g = g_gameLabel;

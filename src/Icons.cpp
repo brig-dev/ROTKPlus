@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 #include <unordered_set>
+#include <unordered_map>
 
 void PlayersIconReady(const char* key);   // Players.cpp: load the icon again at the next drawing
 
@@ -52,6 +53,10 @@ const Known kKnown[] = {
     { 0xd43b60bee3d8cec6ull, "FoeNazgul" },
     { 0x9f6c13290b1856b2ull, "FoeKingDead" },
     { 0x25c0a087dd768e84ull, "FoeMouth" },        // the Mouth of Sauron, with his life bar (Black Gate, 02/11/2026)
+    // the shop's orange arrows (32x32, over and under its list), drawn over and
+    // under the hero's name on the character select when he has another costume (Players.cpp, PlayersDrawCostumeHint)
+    { 0xd49565ccadb0319eull, "ArrowUp" },
+    { 0x1e4043a70947a713ull, "ArrowDown" },
 };
 
 typedef long(__stdcall* SetTexFn)(void*, unsigned long, void*);
@@ -230,7 +235,7 @@ void Look(void* tex)
     typedef long(__stdcall* LevelDescFn)(void*, unsigned, Desc*);
     if (((GetTypeFn)tv[10])(tex) != 3 /* D3DRTYPE_TEXTURE */) return;
     Desc d = {};
-    if (((LevelDescFn)tv[14])(tex, 0, &d) < 0 || d.width != 64 || d.height != 64 || d.pool == 0 /* default */) return;
+    if (((LevelDescFn)tv[14])(tex, 0, &d) < 0 || d.width != d.height || (d.width != 64 && d.width != 32) || d.pool == 0 /* default */) return;
     if (!BlockBytes(d.format) && !PixelBytes(d.format)) return;
     typedef long(__stdcall* SurfLevelFn)(void*, unsigned, void**);
     void* surf = nullptr;
@@ -254,16 +259,182 @@ void Look(void* tex)
     ((ReleaseFn)sv[2])(surf);
 }
 
+// A costume's own shop picture (Eowyn.cpp, EowynShopBack): a 1024 x 1024 DXT1 texture the game draws, looked at once
+// (its fingerprint, as the portraits'), and when it is the shop picture of a hero chosen with a costume that has one,
+// that picture written into it through the texture's own LockRect / UnlockRect. ROTK Fix's UnlockRect takes it for a
+// change: it looks at the texture again before drawing it and uses the replacement of the new fingerprint, if any
+// (textures.c: hook_TexUnlock, textures_bind)
+std::unordered_set<void*> g_backSeen;
+bool g_backs;
+struct Orig { unsigned long long fp = 0; std::vector<uint8_t> dxt; };
+std::unordered_map<void*, Orig> g_backOrig;   // the game's own pictures of the textures written
+
+void LookBack(void* tex)
+{
+    void** tv = *(void***)tex;
+    typedef unsigned long(__stdcall* GetTypeFn)(void*);
+    typedef long(__stdcall* LevelDescFn)(void*, unsigned, Desc*);
+    if (((GetTypeFn)tv[10])(tex) != 3 /* D3DRTYPE_TEXTURE */) return;
+    Desc d = {};
+    if (((LevelDescFn)tv[14])(tex, 0, &d) < 0 || d.width != 1024 || d.height != 1024 || d.format != FMT_DXT1 || d.pool != 1 /* managed */) return;
+    typedef long(__stdcall* SurfLevelFn)(void*, unsigned, void**);
+    typedef long(__stdcall* LockFn)(void*, void*, const RECT*, unsigned long);
+    typedef long(__stdcall* UnlockFn)(void*);
+    typedef unsigned long(__stdcall* ReleaseFn)(void*);
+    void* surf = nullptr;
+    if (((SurfLevelFn)tv[15])(tex, 0, &surf) < 0 || !surf) return;
+    void** sv = *(void***)surf;
+    struct { int pitch; void* bits; } lr = {};
+    unsigned long long h = 0;
+    if (((LockFn)sv[9])(surf, &lr, nullptr, 0x10 /* D3DLOCK_READONLY */) >= 0 && lr.bits) {
+        h = Fingerprint((const uint8_t*)lr.bits, lr.pitch, d);
+        ((UnlockFn)sv[10])(surf);
+    }
+    ((ReleaseFn)sv[2])(surf);
+    // a texture written before keeps the game's own picture here (its fingerprint and blocks): the turn of a screen
+    // that is not the costume's (Faramir's next to Éowyn's) gets it back
+    auto kept = g_backOrig.find(tex);
+    const unsigned long long own = kept != g_backOrig.end() ? kept->second.fp : h;
+    const std::vector<uint8_t>* back = own ? EowynShopBack(own) : nullptr;
+    if (back && back->size() != 16 + 1024 * 1024 / 2) back = nullptr;
+    if (!back && kept == g_backOrig.end()) return;
+    typedef long(__stdcall* TexLockFn)(void*, unsigned, void*, const RECT*, unsigned long);
+    typedef long(__stdcall* TexUnlockFn)(void*, unsigned);
+    struct { int pitch; void* bits; } tl = {};
+    if (((TexLockFn)tv[16])(tex, 0, &tl, nullptr, 0) < 0 || !tl.bits) return;
+    if (back && kept == g_backOrig.end()) {   // (the first time: the game's own picture kept)
+        Orig& o = g_backOrig[tex];
+        o.fp = h;
+        o.dxt.resize(256 * 2048);
+        for (int by = 0; by < 256; ++by) memcpy(o.dxt.data() + (size_t)by * 2048, (uint8_t*)tl.bits + (size_t)by * tl.pitch, 2048);
+    }
+    const uint8_t* src = back ? back->data() + 16 : g_backOrig[tex].dxt.data();
+    for (int by = 0; by < 256; ++by) memcpy((uint8_t*)tl.bits + (size_t)by * tl.pitch, src + (size_t)by * 2048, 2048);
+    ((TexUnlockFn)tv[17])(tex, 0);
+}
+
+// Two players of one hero of the game (Faramir and Éowyn, a hero and one of its looks): the HUD has one face texture
+// for that hero, the one its file brings. While a player's box is drawn (Hud.cpp says whose: IconsHudOwner), a face
+// texture of the same hero that is not the player's own is replaced by one of ours made from the player's face file
+// (ROTKPlus_eowyn: the game's faces of the nine, kept when her files are made, hers, the looks'; ROTK Fix sees ours
+// unlocked and gives it the replacement it has for that fingerprint). The faces are known by their fingerprints.
+int g_hudOwner;
+bool g_sharedHero;   // two players of one hero in this level (IconsFrame)
+bool g_facesRead;
+struct Face { std::string file; int hero; unsigned long long fp; std::vector<uint8_t> dxt; void* tex = nullptr; };
+std::vector<Face> g_faces;
+std::unordered_map<void*, int> g_faceOf;   // a texture seen: its face's index, -1 none
+
+void ReadFaces()
+{
+    if (g_facesRead) return;
+    g_facesRead = true;
+    std::string files[64];
+    int heroes[64];
+    const int n = EowynFaces(files, heroes, 64);
+    for (int i = 0; i < n; ++i) {
+        FILE* f = nullptr;
+        const std::string path = std::string(GameDir()) + "\\ROTKPlus_eowyn\\" + files[i];
+        if (fopen_s(&f, path.c_str(), "rb") || !f) continue;
+        Face face;
+        face.file = files[i];
+        face.hero = heroes[i];
+        face.dxt.resize(64 * 64 / 2);
+        const bool ok = fread(face.dxt.data(), 1, face.dxt.size(), f) == face.dxt.size();
+        fclose(f);
+        if (!ok) continue;
+        Desc d = {};
+        d.format = FMT_DXT1; d.width = 64; d.height = 64;
+        face.fp = Fingerprint(face.dxt.data(), 128, d);
+        g_faces.push_back(std::move(face));
+    }
+    Log("icons: %d HUD faces known for the players' boxes", (int)g_faces.size());
+}
+
+int FaceOfTexture(void* tex)
+{
+    auto it = g_faceOf.find(tex);
+    if (it != g_faceOf.end()) return it->second;
+    int found = -1;
+    Guard([&] {
+        void** tv = *(void***)tex;
+        typedef unsigned long(__stdcall* GetTypeFn)(void*);
+        typedef long(__stdcall* LevelDescFn)(void*, unsigned, Desc*);
+        if (((GetTypeFn)tv[10])(tex) != 3) return;
+        Desc d = {};
+        if (((LevelDescFn)tv[14])(tex, 0, &d) < 0 || d.width != 64 || d.height != 64 || d.format != FMT_DXT1) return;
+        typedef long(__stdcall* SurfLevelFn)(void*, unsigned, void**);
+        typedef long(__stdcall* LockFn)(void*, void*, const RECT*, unsigned long);
+        typedef long(__stdcall* UnlockFn)(void*);
+        typedef unsigned long(__stdcall* ReleaseFn)(void*);
+        void* surf = nullptr;
+        if (((SurfLevelFn)tv[15])(tex, 0, &surf) < 0 || !surf) return;
+        void** sv = *(void***)surf;
+        struct { int pitch; void* bits; } lr = {};
+        if (((LockFn)sv[9])(surf, &lr, nullptr, 0x10) >= 0 && lr.bits) {
+            const unsigned long long fp = Fingerprint((const uint8_t*)lr.bits, lr.pitch, d);
+            for (size_t i = 0; i < g_faces.size(); ++i) if (g_faces[i].fp == fp) { found = (int)i; break; }
+            ((UnlockFn)sv[10])(surf);
+        }
+        ((ReleaseFn)sv[2])(surf);
+    });
+    if (g_faceOf.size() < 20000) g_faceOf[tex] = found;
+    return found;
+}
+
+void* TextureOfFace(void* dev, Face& face)
+{
+    if (face.tex) return face.tex;
+    typedef long(__stdcall* CreateTexFn)(void*, unsigned, unsigned, unsigned, unsigned long, unsigned long, unsigned long, void**);
+    void** vt = *(void***)dev;
+    void* t = nullptr;
+    if (((CreateTexFn)vt[20])(dev, 64, 64, 1, 0, FMT_DXT1, 1 /* managed */, &t) < 0 || !t) return nullptr;
+    void** tv = *(void***)t;
+    typedef long(__stdcall* TexLockFn)(void*, unsigned, void*, const RECT*, unsigned long);
+    typedef long(__stdcall* TexUnlockFn)(void*, unsigned);
+    struct { int pitch; void* bits; } tl = {};
+    if (((TexLockFn)tv[16])(t, 0, &tl, nullptr, 0) < 0 || !tl.bits) return nullptr;
+    for (int by = 0; by < 16; ++by) memcpy((uint8_t*)tl.bits + (size_t)by * tl.pitch, face.dxt.data() + (size_t)by * 128, 128);
+    ((TexUnlockFn)tv[17])(t, 0);
+    face.tex = t;
+    g_faceOf[t] = -1;   // (ours: never replaced again)
+    Log("icons: %s made for a player's box", face.file.c_str());
+    return t;
+}
+
+void* PlayersFace(void* dev, void* tex)
+{
+    ReadFaces();
+    const int i = FaceOfTexture(tex);
+    if (i < 0) return tex;
+    const std::string want = EowynFaceOf(g_hudOwner);
+    if (want.empty() || want == g_faces[i].file) return tex;
+    for (Face& f : g_faces)
+        if (f.file == want && f.hero == g_faces[i].hero) {
+            void* t = TextureOfFace(dev, f);
+            return t ? t : tex;
+        }
+    return tex;
+}
+
 long __stdcall HookSetTexture(void* dev, unsigned long stage, void* tex)
 {
+    if (tex && g_hudOwner && g_sharedHero) tex = PlayersFace(dev, tex);
     if (tex && g_enabled && !g_allDone && g_seen.size() < 20000 && g_seen.insert(tex).second) {
         Guard([&] { Look(tex); });
         if (g_made) { g_made = 0; g_allDone = AllDone(); }
     }
+    if (tex && g_backs && g_backSeen.size() < 20000 && g_backSeen.insert(tex).second) Guard([&] { LookBack(tex); });
     return g_realSetTex(dev, stage, tex);
 }
 
 }   // namespace
+
+// the menu loaded again (Eowyn.cpp): its shop pictures are new textures, maybe at addresses seen before
+void IconsForgetBacks() { g_backSeen.clear(); g_faceOf.clear(); g_backOrig.clear(); }
+
+// Hud.cpp: whose box (player 1-4) the HUD is drawing now, 0 none
+int IconsHudOwner(int player) { const int was = g_hudOwner; g_hudOwner = player; return was; }
 
 // every frame (Players.cpp): put the hook in front of the device's SetTexture once the device exists; forget the
 // textures seen at each new level (their addresses are reused)
@@ -276,8 +447,15 @@ void IconsFrame(bool newLevel)
         g_allDone = AllDone();
         Log("icons: taken from the game's portraits while playing: %s", !g_enabled ? "off" : g_allDone ? "all there already" : "on");
     }
-    if (newLevel) g_seen.clear();
-    if (installed || !g_enabled || g_allDone) return;
+    if (newLevel) { g_seen.clear(); g_backSeen.clear(); g_faceOf.clear(); g_backOrig.clear(); }
+    {   // a new turn of the screens after a level (mode, the one before, an extra player's round): looked at again
+        static int last = -1;
+        const int key = *(const int*)0x562AC0 * 10000 + *(const int*)0x562AC4 * 10 + (ScreensOnlySlot() + 1);
+        if (key != last) { last = key; g_backSeen.clear(); }
+    }
+    g_backs = EowynHasShopBacks();
+    g_sharedHero = EowynSharedHero();
+    if (installed || ((!g_enabled || g_allDone) && !g_backs && !g_sharedHero)) return;
     void* dev = *(void* const*)0x5C2364;
     if (!dev) return;
     void** vt = *(void***)dev;

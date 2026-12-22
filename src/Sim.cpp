@@ -35,6 +35,8 @@
 #include "ROTKPlus.h"
 #include <string.h>
 #include <math.h>
+#include <stdlib.h>
+#include <string>
 
 static bool g_sim;
 static bool g_follow;   // SimPads=2: the extra players also follow player 1's keys and mouse in the levels
@@ -168,16 +170,208 @@ static void MirrorSlot(int slot)
     g_last[slot - 1] = bits;
 }
 
+// --- [Debug] AutoKeys: player 1's buttons pressed by the mod, for tests made without anyone at the PC ---------------
+// "1500 start, 2500 cross, 800 down, ..., 2000 shot": from the title screen on (mode 12), each step waits its
+// milliseconds after the one before and presses that button on player 1's input record for 4 frames (up, down, left,
+// right, triangle, cross, square, circle, r2, start, select), or "shot" asks ROTK Fix for a screenshot (its exported
+// RF_SimulateKeyPress with its screenshot key, 0x2B). Each step is written to the log with the screen's mode.
+// "2:cross" presses it on player 2's record (3:, 4: the others: in the levels; in the menus the other players' turns
+// follow player 1's buttons with [Debug] SimPads=3); "esc", "enter", "space" are keyboard keys, pressed through the same
+// ROTK Fix function (the films only listen to the keyboard and the real pads).
+void RequestEndLevel();   // Support.cpp
+struct AutoStep { int wait; int button; int slot; };   // button: an id of the input record's buttons, -1 the screenshot
+static AutoStep g_auto[160];
+static int      g_autoN, g_autoAt = -1, g_autoHeld;
+static DWORD    g_autoSince;
+static uint16_t g_autoLast;
+static int      g_autoLastSlot;
+
+static void AutoParse(const char* s)
+{
+    static const struct { const char* name; int id; } kNames[] = {
+        { "up", 0 }, { "down", 1 }, { "left", 2 }, { "right", 3 }, { "triangle", 4 }, { "cross", 5 }, { "square", 6 },
+        { "circle", 7 }, { "r2", 11 }, { "start", 12 }, { "select", 13 }, { "shot", -1 },
+        { "esc", -0x101 }, { "enter", -0x11C }, { "space", -0x139 },   // keys: -(0x100 + DirectInput code)
+        { "level", -2 },     // waits for a level to be under way (mode 0), then its milliseconds
+        { "victory", -3 } };  // ends the level with a victory, as [Diag] VictoryKey's F9; "mode3" waits for screen 3
+    while (*s && g_autoN < 160) {
+        while (*s == ' ' || *s == ',') ++s;
+        if (!*s) break;
+        const int wait = atoi(s);
+        while (*s >= '0' && *s <= '9') ++s;
+        while (*s == ' ') ++s;
+        int slot = 0;
+        if (*s >= '1' && *s <= '4' && s[1] == ':') { slot = *s - '1'; s += 2; }
+        char name[16] = "";
+        int n = 0;
+        while (*s && *s != ',' && *s != ' ' && n < 15) name[n++] = *s++;
+        if (!_strnicmp(name, "key", 3) && name[3]) {   // "key3F": any key by its DirectInput code (3F = F5)
+            g_auto[g_autoN++] = { wait, -(0x100 + (int)strtol(name + 3, nullptr, 16)), slot };
+            continue;
+        }
+        if (!_strnicmp(name, "mode", 4) && name[4] >= '0' && name[4] <= '9') {   // "mode3": waits for that screen
+            g_auto[g_autoN++] = { wait, -(1000 + atoi(name + 4)), slot };
+            continue;
+        }
+        for (const auto& k : kNames)
+            if (!_stricmp(name, k.name)) { g_auto[g_autoN++] = { wait, k.id, slot }; break; }
+    }
+}
+
+static void AutoFrame()
+{
+    if (!g_autoN || g_autoAt >= g_autoN) return;
+    const int mode = *(const int*)0x562AC0;
+    if (g_autoAt < 0) {   // waiting for the title screen
+        if (mode != 12) return;
+        g_autoAt = 0;
+        g_autoSince = GetTickCount();
+        Log("auto: title screen, %d steps", g_autoN);
+    }
+    const uint16_t* bit = (const uint16_t*)kButtonBit;
+    const int slot = g_auto[g_autoAt].slot;   // (this step's player, before the step moves on)
+    uint16_t bits = 0;
+    if (g_autoHeld > 0) {   // a button held for a few frames
+        const int id = g_auto[g_autoAt].button;
+        bits = bit[id] ? bit[id] : (uint16_t)(1u << id);
+        if (--g_autoHeld == 0) { ++g_autoAt; g_autoSince = GetTickCount(); }
+    } else if (g_auto[g_autoAt].button <= -1000) {   // "modeN"
+        if (mode != -g_auto[g_autoAt].button - 1000) g_autoSince = GetTickCount();
+        else if ((int)(GetTickCount() - g_autoSince) >= g_auto[g_autoAt].wait) {
+            Log("auto: step %d, screen %d", g_autoAt + 1, mode);
+            ++g_autoAt;
+            g_autoSince = GetTickCount();
+        }
+    } else if (g_auto[g_autoAt].button == -2) {   // "level"
+        if (mode != 0) g_autoSince = GetTickCount();
+        else if ((int)(GetTickCount() - g_autoSince) >= g_auto[g_autoAt].wait) {
+            Log("auto: step %d, the level is under way", g_autoAt + 1);
+            ++g_autoAt;
+            g_autoSince = GetTickCount();
+        }
+    } else if ((int)(GetTickCount() - g_autoSince) >= g_auto[g_autoAt].wait) {
+        const AutoStep& st = g_auto[g_autoAt];
+        Log("auto: step %d, %s %d of player %d (mode %d)", g_autoAt + 1,
+            st.button == -1 ? "screenshot" : st.button == -3 ? "victory" : st.button < 0 ? "key" : "button",
+            st.button < -3 ? -st.button - 0x100 : st.button,
+            st.slot + 1, mode);
+        if (st.button == -3) {
+            RequestEndLevel();
+            ++g_autoAt;
+            g_autoSince = GetTickCount();
+        } else if (st.button < 0) {
+            typedef void(__cdecl * PressFn)(int);
+            HMODULE fix = GetModuleHandleA("ROTKFix.dll");
+            PressFn press = fix ? (PressFn)(void*)GetProcAddress(fix, "RF_SimulateKeyPress") : nullptr;
+            if (press) press(st.button == -1 ? 0x2B : -st.button - 0x100); else Log("auto: no RF_SimulateKeyPress in ROTK Fix");
+            ++g_autoAt;
+            g_autoSince = GetTickCount();
+        } else {
+            g_autoHeld = 4;
+            const int id = st.button;
+            bits = bit[id] ? bit[id] : (uint16_t)(1u << id);
+        }
+    }
+    if (g_autoLast && slot != g_autoLastSlot) {   // the last one's button let go on its own record
+        uint8_t* was = (uint8_t*)kRecordBase + g_autoLastSlot * 0x58;
+        *(uint16_t*)(was + 0x42) = g_autoLast;
+        g_autoLast = 0;
+    }
+    uint8_t* rec = (uint8_t*)kRecordBase + slot * 0x58;
+    if (bits || g_autoLast) {   // (nothing written when nothing is pressed nor was: the game's own input stays)
+        *(uint16_t*)(rec + 0x42) = g_autoLast;
+        *(uint16_t*)(rec + 0x40) = (uint16_t)(*(uint16_t*)(rec + 0x40) | bits);
+    }
+    g_autoLast = bits;
+    g_autoLastSlot = slot;
+    if (g_autoAt >= g_autoN) Log("auto: done (mode %d)", mode);
+}
+
+// [Debug] AutoFight=1 (tests of whole levels without anyone at the PC): once AutoKeys is done, in a level (mode 0)
+// every player present attacks on their own, a quick attack every 10 frames and a strong one every 70 (the enemies
+// come to them). The buttons are written on each player's input record, as AutoKeys does
+extern uint32_t g_players[8];   // Coop.cpp
+bool PvpIsOut(uint32_t c);      // Pvp.cpp: eliminated in a versus game
+static void AutoFightFrame()
+{
+    static const bool on = IniInt("Debug", "AutoFight", 0) != 0;
+    if (!on || *(const int*)0x562AC0 != 0) return;   // in a level (mode 0)
+    static unsigned frame;
+    ++frame;
+    const uint16_t* bit = (const uint16_t*)kButtonBit;
+    const int id = (frame % 70) < 4 ? 4 : (frame % 10) < 4 ? 6 : -1;   // triangle, square
+    const uint16_t bits = id < 0 ? 0 : bit[id] ? bit[id] : (uint16_t)(1u << id);
+    static uint16_t last;
+    for (int slot = 0; slot < 4 && slot < CoopPlayers(); ++slot) {
+        uint8_t* rec = (uint8_t*)kRecordBase + slot * 0x58;
+        // towards the nearest enemy
+        float dx = 0, dz = 0, d = 0;
+        float* stick = (float*)(rec + 0x10);
+        bool found = SupportNearestEnemy(slot, &dx, &dz, &d);
+        if (PvpInGame()) Guard([&] {   // a versus game: the nearest opponent standing counts as an enemy
+            const float* me = g_players[slot] ? (const float*)(uintptr_t)(g_players[slot] + 0x30) : nullptr;
+            if (!me) return;
+            for (int o = 0; o < 4; ++o) {
+                if (o == slot || !g_players[o] || PvpIsOut(g_players[o])) continue;
+                if (PvpTeamOf(slot) >= 0 && PvpTeamOf(slot) == PvpTeamOf(o)) continue;
+                if (*(const int*)(uintptr_t)(g_players[o] + 0x90) <= 0) continue;
+                const float* q = (const float*)(uintptr_t)(g_players[o] + 0x30);
+                const float ex = q[0] - me[0], ez = q[2] - me[2], ed = sqrtf(ex * ex + ez * ez);
+                if (!found || ed < d) { dx = ex; dz = ez; d = ed; found = true; }
+            }
+        });
+        if (found && d > 1.4f && d < 30.0f) {
+            // the stick is the camera's: up is where it looks (forward f), right is f turned clockwise; up is negative
+            float fx = 0, fz = -1;   // where the game's camera looks on the ground (0x5C04B0 eye, 0x5C04C0 target)
+            Guard([&] {
+                const float* e = (const float*)0x5C04B0; const float* t = (const float*)0x5C04C0;
+                const float x = t[0] - e[0], z = t[2] - e[2], m = sqrtf(x * x + z * z);
+                if (m > 1e-3f) { fx = x / m; fz = z / m; }
+            });
+            // stuck against something for 2 s (the tomb in the middle of the hall): sideways for 1.5 s
+            static float lastPos[4][2]; static DWORD movedAt[4], sideUntil[4]; static int side[4] = { 1, -1, 1, -1 };
+            float pos[2] = { 0, 0 };
+            Guard([&] { if (g_players[slot]) { const float* q = (const float*)(uintptr_t)(g_players[slot] + 0x30); pos[0] = q[0]; pos[1] = q[2]; } });
+            const DWORD now = GetTickCount();
+            if (fabsf(pos[0] - lastPos[slot][0]) + fabsf(pos[1] - lastPos[slot][1]) > 0.3f) { lastPos[slot][0] = pos[0]; lastPos[slot][1] = pos[1]; movedAt[slot] = now; }
+            else if (now - movedAt[slot] > 2000 && now > sideUntil[slot]) { sideUntil[slot] = now + 1500; side[slot] = -side[slot]; movedAt[slot] = now; }
+            float tx = dx, tz = dz;
+            if (now < sideUntil[slot]) { tx = -dz * side[slot]; tz = dx * side[slot]; }
+            stick[0] = (tx * fz - tz * fx) / d; stick[1] = -(tx * fx + tz * fz) / d;
+        } else if (d <= 1.4f) { stick[0] = stick[1] = 0.0f; }
+        static DWORD shown[4];
+        if (GetTickCount() - shown[slot] > 5000) {
+            shown[slot] = GetTickCount();
+            float pos[3] = {};
+            Guard([&] { if (g_players[slot]) memcpy(pos, (const void*)(uintptr_t)(g_players[slot] + 0x30), 12); });
+            Log("auto: P%d at %.1f %.1f, nearest enemy %.1f %.1f (%.1f), stick %.2f %.2f", slot + 1, pos[0], pos[2], dx, dz, d, stick[0], stick[1]);
+        }
+        // a player far from every enemy walks (an attack would keep him where he is), near he fights
+        // (attacks in the air even while walking: a hero that only walks stood still when the walk did not work)
+        const bool walk = d > 2.2f && d < 30.0f && (frame / 120) % 2 == 0;   // 2 s walking, 2 s attacking
+        *(uint16_t*)(rec + 0x42) = walk ? 0 : last;
+        if (!walk) *(uint16_t*)(rec + 0x40) = (uint16_t)(*(uint16_t*)(rec + 0x40) | bits);
+    }
+    last = bits;
+    static bool logged;
+    if (!logged) { logged = true; Log("auto: the players fight on their own ([Debug] AutoFight)"); }
+}
+
+
 // called every frame from Pads.cpp after the real pads; a slot with a real pad is left alone
 void SimFrame(bool (*hasPad)(int slot))
 {
-    if (!g_sim) return;
-    for (int slot = 1; slot <= 3; ++slot) {
-        if (slot >= 2 && hasPad(slot)) continue;
-        if (slot >= 2 && CoopPlayers() < slot + 1) continue;
-        if (g_mirror) MirrorSlot(slot);
-        else SimSlot(slot);
-    }
+    AutoFrame();
+    if (g_sim)
+        for (int slot = 1; slot <= 3; ++slot) {
+            if (slot >= 2 && hasPad(slot)) continue;
+            if (slot >= 2 && CoopPlayers() < slot + 1) continue;
+            // (with [Debug] AutoFight every player fights on his own in the levels: no copy of player 1 there)
+            static const bool autoFight = IniInt("Debug", "AutoFight", 0) != 0;
+            if (g_mirror && !(autoFight && *(const int*)0x562AC0 == 0)) MirrorSlot(slot);
+            else SimSlot(slot);
+        }
+    AutoFightFrame();   // after the simulated pads, which write the sticks of players 2..4 every frame
 }
 
 // replaces 0x49D480: "there are at least two controllers"
@@ -191,6 +385,12 @@ static NAKED void TwoControllers()
 
 void SimInstall(int mode)
 {
+    char autoKeys[2048] = "";
+    GetPrivateProfileStringA("Debug", "AutoKeys", "", autoKeys, sizeof autoKeys, (std::string(GameDir()) + "\\ROTKPlus.ini").c_str());
+    if (autoKeys[0]) {
+        AutoParse(autoKeys);
+        Log("auto: %d steps for player 1 from the title screen ([Debug] AutoKeys)", g_autoN);
+    }
     if (mode <= 0) return;
     g_follow = mode == 2;
     g_mirror = mode == 3;

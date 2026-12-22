@@ -3,6 +3,7 @@
 // Multiplayer page writes; each change here is written there at once. The mod itself is ROTKFix\mods\ROTKPlus.dll,
 // turned on and off by Enabled in ROTKFix\mods\ROTKPlus.ini ([Mod]).
 #include "app.h"
+#include "library.h"   // pick_file
 
 static std::string plus_ini(const App &a) { return a.dir + "\\ROTKPlus.ini"; }
 static std::string mod_ini(const App &a) { return a.dir + "\\ROTKFix\\mods\\ROTKPlus.ini"; }
@@ -32,6 +33,85 @@ void rotkplus_first_play(App &a)
     if (!file_there(a.dir + "\\ROTKFix\\mods\\ROTKPlus.dll")) return;
     plus_set(a, true);
     WritePrivateProfileStringA("ROTKPlus", "TurnedOn", "1", own.c_str());
+}
+
+// The Two Towers' disc imported or not, under its path (17/11/2026): the mod writes ROTKPlus_eowyn\TwoTowersDisc.txt in
+// the game folder each time it starts (disc=, result= none/off/ok/partial/failed, made=, missing=: Eowyn.cpp). A round
+// mark before the line: green with a tick (ok), amber with "!" (partial), red with "x" (failed), grey (not yet: no file,
+// or the file is about another disc, chosen before; the mod imports at the game's next start). Read once a second.
+static void state_mark(const ImVec4 &col, int kind)
+{
+    const float s = ImGui::GetTextLineHeight(), r = s * 0.42f;
+    const ImVec2 p = ImGui::GetCursorScreenPos(), c(p.x + s * 0.5f, p.y + s * 0.5f);
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    const ImU32 fill = ImGui::GetColorU32(col), ink = ImGui::GetColorU32(ImVec4(0.04f, 0.06f, 0.10f, 1.0f));
+    dl->AddCircleFilled(c, r, fill, 24);
+    const float w = r * 0.22f;
+    if (kind == 1) {   // a tick
+        dl->AddLine(ImVec2(c.x - r * 0.45f, c.y + r * 0.02f), ImVec2(c.x - r * 0.1f, c.y + r * 0.38f), ink, w);
+        dl->AddLine(ImVec2(c.x - r * 0.1f, c.y + r * 0.38f), ImVec2(c.x + r * 0.48f, c.y - r * 0.34f), ink, w);
+    } else if (kind == 2) {   // "!"
+        dl->AddLine(ImVec2(c.x, c.y - r * 0.5f), ImVec2(c.x, c.y + r * 0.12f), ink, w);
+        dl->AddCircleFilled(ImVec2(c.x, c.y + r * 0.42f), w * 0.6f, ink);
+    } else if (kind == 3) {   // "x"
+        dl->AddLine(ImVec2(c.x - r * 0.38f, c.y - r * 0.38f), ImVec2(c.x + r * 0.38f, c.y + r * 0.38f), ink, w);
+        dl->AddLine(ImVec2(c.x + r * 0.38f, c.y - r * 0.38f), ImVec2(c.x - r * 0.38f, c.y + r * 0.38f), ink, w);
+    }
+    ImGui::Dummy(ImVec2(s, s));
+    ImGui::SameLine(0, s * 0.35f);
+}
+
+static void disc_state(const App &a, const char *disc)
+{
+    static std::string forDir, sDisc, sResult, sMissing;
+    static Uint64 at;
+    const Uint64 now = SDL_GetTicks();
+    if (forDir != a.dir || now - at > 1000) {
+        forDir = a.dir;
+        at = now;
+        sDisc.clear(); sResult.clear(); sMissing.clear();
+        if (FILE *f = fopen((a.dir + "\\ROTKPlus_eowyn\\TwoTowersDisc.txt").c_str(), "rb")) {
+            char line[1024];
+            while (fgets(line, sizeof line, f)) {
+                std::string l = line;
+                while (!l.empty() && (l.back() == '\n' || l.back() == '\r')) l.pop_back();
+                const size_t eq = l.find('=');
+                if (eq == std::string::npos) continue;
+                const std::string k = l.substr(0, eq), v = l.substr(eq + 1);
+                if (k == "disc") sDisc = v; else if (k == "result") sResult = v; else if (k == "missing") sMissing = v;
+            }
+            fclose(f);
+        }
+    }
+    if (sResult.empty() || _stricmp(sDisc.c_str(), disc) != 0) {
+        state_mark(C_DIM, 0);
+        ImGui::TextColored(C_DIM, "%s", tr("Not imported yet: it is done at the next start of the game"));
+    } else if (sResult == "ok") {
+        state_mark(C_GOOD, 1);
+        ImGui::TextColored(C_GOOD, "%s", tr("Imported: the characters from The Two Towers are ready"));
+    } else if (sResult == "partial") {
+        static const struct { const char *id, *name; } kNames[] = { { "gandalf_grey", "Gandalf the Grey" }, { "saruman", "Saruman" },
+            { "isildur", "Isildur" }, { "elrond", "Elrond" }, { "boromir", "Boromir" }, { "sauron", "Sauron" } };
+        std::string names;
+        size_t p = 0;
+        while (p <= sMissing.size()) {
+            const size_t q = sMissing.find(',', p);
+            const std::string id = sMissing.substr(p, q == std::string::npos ? std::string::npos : q - p);
+            const char *n = id.c_str();
+            for (const auto &k : kNames) if (id == k.id) n = tr(k.name);
+            if (!id.empty()) names += (names.empty() ? "" : ", ") + std::string(n);
+            if (q == std::string::npos) break;
+            p = q + 1;
+        }
+        state_mark(C_WARN, 2);
+        ImGui::TextColored(C_WARN, "%s %s", tr("Imported in part, missing:"), names.c_str());
+    } else if (sResult == "off") {
+        state_mark(C_DIM, 0);
+        ImGui::TextColored(C_DIM, "%s", tr("Not imported: Costumes is off"));
+    } else {
+        state_mark(C_BAD, 3);
+        ImGui::TextColored(C_BAD, "%s", tr("Not imported: the disc was not recognised (the American or European Xbox disc is needed)"));
+    }
 }
 
 static int get_int(const App &a, const char *sec, const char *key, int def)
@@ -125,6 +205,50 @@ void tab_rotkplus(App &a)
     ImGui::TextColored(C_DIM, "At the Top of the Wall the level is lost when too many orcs are on the wall: with many more "
                               "enemies that comes soon.");
     ImGui::PopTextWrapPos();
+    // [General] MaxLevel: 99 on, 20 (the game's) off; the mod puts each hero at the level its experience is worth
+    check_row(a, "Levels past 20", "The heroes keep levelling up past 20, up to 99 (15,000 more experience for each level, as "
+              "the game counts it). For now a level past 20 adds only the number. Off, a hero past 20 shows 20 again; the "
+              "experience is kept, so turned on again it shows its true level.", "General", "MaxLevel", 20, 99, 20);
+    // [General] Eowyn=2: Éowyn as a tenth hero, in turn with Faramir on the character select (Eowyn.cpp in the mod, the
+    // way of Shagg's Xbox port); 1, her in his place, is left to the ini
+    check_row(a, "\xc3\x89owyn, the tenth hero", "\xc3\x89owyn joins the heroes on the character select, next to Faramir: with "
+              "Faramir in front press right to switch to her, with her in front press left to go back to him. Chosen, she "
+              "plays with his moves, sword and bow, his level and his upgrades (she shares his saves) and she can be chosen "
+              "where he can. Her figure, face and textures are made from your own game's Pelennor Fields at the first start "
+              "(about 110 MB in the game's ROTKPlus_eowyn folder); nothing of the game is in ROTKPlus. The way to make her a "
+              "playable hero comes from Shagg's Athelas, which did it first in its PC port of the game's Xbox version.",
+              "General", "Eowyn", 0, 2, 0);
+    // [General] Costumes: the heroes' other looks on up and down of the character select (Eowyn.cpp in the mod)
+    check_row(a, "Costumes", "On the character select press up or down to change the hero's look: King Elessar, Merry of "
+              "Rohan, Faramir as a soldier of Gondor, the Rider of Rohan, Gandalf the Grey and more, and Sauron's Witch-king, "
+              "Mouth of Sauron and Ringwraith. They are made from your own game's files at the first start; nothing of the game is in "
+              "ROTKPlus.", "General", "Costumes", 1);
+    // [General] TwoTowersDisc: the player's Two Towers Xbox disc image, for the looks made from it (TttBuild.cpp)
+    {
+        char disc[MAX_PATH] = "";
+        GetPrivateProfileStringA("General", "TwoTowersDisc", "", disc, sizeof disc, plus_ini(a).c_str());
+        const bool there = disc[0] && file_there(disc);
+        row_begin("The Two Towers' disc", "Your own disc image of The Lord of the Rings: The Two Towers for the Xbox "
+                  "(an .iso): with it ROTKPlus also makes Sauron, the eleventh hero, and the looks of Isildur, Elrond, "
+                  "Saruman and Boromir, from that game's models. Nothing of either game is in ROTKPlus.");
+        ImGui::PushTextWrapPos(0);
+        if (!disc[0]) ImGui::TextColored(C_DIM, "%s", tr("Not chosen"));
+        else ImGui::TextColored(there ? C_DIM : C_WARN, "%s%s%s", disc, there ? "" : " ", there ? "" : tr("(not found)"));
+        if (disc[0] && there) disc_state(a, disc);   // imported or not (the mod's ROTKPlus_eowyn\TwoTowersDisc.txt)
+        ImGui::PopTextWrapPos();
+        if (ImGui::Button(tr("Choose..."))) {
+            std::string f;
+            if (pick_file(f, L"Choose your disc image of The Two Towers (Xbox)", L"Xbox disc image (*.iso)", L"*.iso;*.xiso"))
+                WritePrivateProfileStringA("General", "TwoTowersDisc", f.c_str(), plus_ini(a).c_str());
+        }
+        if (disc[0]) {
+            ImGui::SameLine();
+            if (ImGui::Button(tr("Remove"))) WritePrivateProfileStringA("General", "TwoTowersDisc", "", plus_ini(a).c_str());
+        }
+        row_end();
+    }
+    // ([General] SpecialSkins, the three heroes' second packages in every level, is no longer here: Costumes lets each
+    // player choose them on the character select. It still works by hand in ROTKPlus.ini)
     check_row(a, "Bring back stuck players", "With 3 or 4 players, whoever keeps running in place for a second and a "
               "half, or stays far from players 1 and 2 for a few seconds, is brought next to a teammate. Players 3 and 4 "
               "can also press Back to come back next to player 1 or 2 at any time.", "Coop", "Unstick", 1);

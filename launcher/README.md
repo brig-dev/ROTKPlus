@@ -1,9 +1,8 @@
 # The ROTKPlus launcher
 
 The launcher of the ROTKPlus package (`ROTKPlus.exe`) and the ROTK Fix it puts in the game folder. Both come from
-[Athelas and ROTK Fix](https://github.com/Shagg88/Athelas) by **Shagg** (MIT licence, see [LICENSE](LICENSE); while that
-page is down, Athelas is at [SourceForge](https://sourceforge.net/projects/athelas/)): this is Athelas' launcher made
-for The Return of the King (PC) only, with the ROTKPlus pages and settings in place of the Mods tab and without the
+[Athelas and ROTK Fix](https://gitlab.com/shagg88/athelas) by **Shagg** (MIT licence, see [LICENSE](LICENSE)):
+this is Athelas' launcher made for The Return of the King (PC) only, with the ROTKPlus pages and settings in place of the Mods tab and without the
 other games. Our changes are under the same MIT licence (see the repository's [LICENSE](../LICENSE)).
 
 What is here:

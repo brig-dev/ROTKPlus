@@ -33,6 +33,7 @@
 /* Settings                                                             */
 
 enum { R_DXVK, R_NATIVE };
+static int g_pauseBg, g_muteBg;   /* [Window] PauseInBackground, MuteInBackground (background_watch) */
 enum { DM_BORDERLESS, DM_FULLSCREEN, DM_WINDOWED };
 
 static int  g_renderer   = R_DXVK;
@@ -76,6 +77,8 @@ void graphics_load_settings(const char *ini)
     static const char *const rn[] = { "dxvk", "native" };
     static const char *const dn[] = { "borderless", "fullscreen", "windowed" };
     g_gfxEnabled = GetPrivateProfileIntA("Graphics", "Enabled", 1, ini);
+    g_pauseBg = GetPrivateProfileIntA("Window", "PauseInBackground", 0, ini) != 0;   /* (the launcher's options) */
+    g_muteBg = GetPrivateProfileIntA("Window", "MuteInBackground", 0, ini) != 0;
     GetPrivateProfileStringA("Graphics", "Renderer", "dxvk", buf, sizeof buf, ini);
     g_renderer = parse_choice(buf, rn, 2, R_DXVK);
     /* which DXVK to use: a folder inside ROTKFix\ (dxvk = the standard one,
@@ -194,10 +197,23 @@ static int vulkan_usable(void)
     if (!vk) { logf_("graphics: no Vulkan driver (vulkan-1.dll not found)"); return 0; }
     PFN_vkGIPA gipa = (PFN_vkGIPA)(void *)GetProcAddress(vk, "vkGetInstanceProcAddr");
     PFN_vkCreateInst create = gipa ? (PFN_vkCreateInst)(void *)gipa(NULL, "vkCreateInstance") : NULL;
-    VkAppInfo_ app = { 0, NULL, "ROTK Fix", 1, "ROTK Fix", 1, VK_API_(1, 1) };
+    /* the newest Vulkan the loader offers, up to 1.4: MoltenVK (a Mac, #112) reports a device's version only up to
+       the one the instance asked for, so asking for 1.1 made a 1.4 device look too old */
+    typedef int (__stdcall *PFN_vkEnumInstVer)(UINT *);
+    PFN_vkEnumInstVer ver = gipa ? (PFN_vkEnumInstVer)(void *)gipa(NULL, "vkEnumerateInstanceVersion") : NULL;
+    UINT loader = VK_API_(1, 0);
+    if (!ver || ver(&loader) != 0) loader = VK_API_(1, 0);
+    UINT want = loader >= VK_API_(1, 4) ? VK_API_(1, 4) : loader > VK_API_(1, 1) ? loader : VK_API_(1, 1);
+    VkAppInfo_ app = { 0, NULL, "ROTK Fix", 1, "ROTK Fix", 1, want };
     VkInstInfo_ ci = { 1, NULL, 0, &app, 0, NULL, 0, NULL };
     VkInstance inst = NULL;
     int rc = create ? create(&ci, NULL, &inst) : -1;
+    if ((rc != 0 || !inst) && create && want != VK_API_(1, 1)) {   /* as before, for a loader that refuses it */
+        app.api = VK_API_(1, 1); inst = NULL;
+        rc = create(&ci, NULL, &inst);
+    }
+    logf_("graphics: Vulkan loader %u.%u, instance asked for %u.%u", loader >> 22, (loader >> 12) & 0x3FF,
+          app.api >> 22, (app.api >> 12) & 0x3FF);
     if (rc != 0 || !inst) { logf_("graphics: no Vulkan driver (a Vulkan instance couldn't be made: %d)", rc); return 0; }
     PFN_vkDestroyInst destroy = (PFN_vkDestroyInst)(void *)gipa(inst, "vkDestroyInstance");
     PFN_vkEnumDevs enumerate = (PFN_vkEnumDevs)(void *)gipa(inst, "vkEnumeratePhysicalDevices");
@@ -424,7 +440,11 @@ static void fix_present_params(D3DPRESENT_PARAMETERS *pp, IDirect3D8 *real, UINT
         pp->Windowed = FALSE;
         pp->FullScreen_RefreshRateInHz = g_modeRefresh;
         pp->FullScreen_PresentationInterval = g_vsync ? D3DPRESENT_INTERVAL_ONE : D3DPRESENT_INTERVAL_IMMEDIATE;
-        if (pp->BackBufferFormat == D3DFMT_UNKNOWN) pp->BackBufferFormat = D3DFMT_X8R8G8B8;
+        /* 16-bit colour from the game's Video menu: modern drivers (and DXVK) have no 16-bit fullscreen modes, so
+         * Reset failed (D3DERR_NOTAVAILABLE) and the game quit (#87, Athelas 1.8.7). Fullscreen stays 32-bit. */
+        if (pp->BackBufferFormat == D3DFMT_UNKNOWN || pp->BackBufferFormat == D3DFMT_R5G6B5
+            || pp->BackBufferFormat == D3DFMT_X1R5G5B5 || pp->BackBufferFormat == D3DFMT_A1R5G5B5)
+            pp->BackBufferFormat = D3DFMT_X8R8G8B8;
     } else {
         pp->Windowed = TRUE;
         pp->BackBufferFormat = g_deskFormat;
@@ -768,10 +788,19 @@ static int is_rt(void *t) { for (int i = 0; i < g_nrt; i++) if (g_rtTex[i] == t)
 /* The game writes 2D vertices into our ordinary-memory copy, and on Unlock
  * the locked range is copied on to the real buffer. (Reading the real
  * buffer back instead is very slow: it lives in graphics memory.) */
+typedef HRESULT (WINAPI *VBGetDesc_t)(IDirect3DVertexBuffer8 *, D3DVERTEXBUFFER_DESC *);
 static HRESULT WINAPI hook_VBLock(IDirect3DVertexBuffer8 *vb, UINT off, UINT size, BYTE **pp, DWORD flags)
 {
     HRESULT hr = g_realVBLock(vb, off, size, pp, flags);
     TrackedVB *t = SUCCEEDED(hr) && pp && *pp ? find_vb(vb) : NULL;
+    if (t && !t->lockPtr && !(flags & D3DLOCK_READONLY)) {
+        /* the buffer's real size, not the remembered one: a stale entry must never let Unlock write past it
+         * (Athelas 1.8.5) */
+        D3DVERTEXBUFFER_DESC d;
+        if (FAILED(((VBGetDesc_t)(*(void ***)vb)[13])(vb, &d)) || d.Size != t->size) {
+            HeapFree(GetProcessHeap(), 0, t->shadow); *t = g_vbs[--g_nvbs]; t = NULL;
+        }
+    }
     if (t && !t->lockPtr && !(flags & D3DLOCK_READONLY) && off < t->size) {
         UINT n = size ? size : t->size - off;
         if (off + n > t->size) n = t->size - off;
@@ -815,10 +844,14 @@ static ULONG WINAPI hook_VBRelease(IUnknown *u)
  * buffers without a vertex format (FVF 0) and only says at draw time that a
  * buffer holds 2D vertices, so buffers are taken on when first drawn as 2D;
  * their contents are known from the next time the game fills them. */
-typedef HRESULT (WINAPI *VBGetDesc_t)(IDirect3DVertexBuffer8 *, D3DVERTEXBUFFER_DESC *);
 static TrackedVB *track_vb(IDirect3DVertexBuffer8 *vb)
 {
-    if (!vb || g_nvbs >= MAX_VB) return NULL;
+    if (!vb) return NULL;
+    /* an old entry at this address belongs to a buffer freed without our Release seeing it (native D3D8 / Wine
+     * free a buffer still bound later): drop it, or its larger size would overrun the new buffer */
+    TrackedVB *old = find_vb(vb);
+    if (old) { HeapFree(GetProcessHeap(), 0, old->shadow); *old = g_vbs[--g_nvbs]; }
+    if (g_nvbs >= MAX_VB) return NULL;
     void **vt = *(void ***)vb;
     D3DVERTEXBUFFER_DESC d;
     if (FAILED(((VBGetDesc_t)vt[13])(vb, &d)) || !d.Size || d.Size > (4u << 20)) return NULL;
@@ -869,6 +902,10 @@ static HRESULT WINAPI hook_CreateTex(IDirect3DDevice8 *dev, UINT w, UINT h, UINT
     g_hitch[HITCH_TEXNEW]++;
     if (SUCCEEDED(hr) && out && *out) {
         patch_vtbl(*(void ***)*out, 2, (void *)hook_TexRelease, (void **)&g_realTexRelease);
+        /* a new texture at an address we still have records for: the old one was freed without our Release seeing it
+         * (native D3D8 / Wine): forget them, or the new texture would get the old one's replacement or state */
+        textures_on_release(*out);
+        for (int i = 0; i < g_nrt; i++) if (g_rtTex[i] == (void *)*out) { g_rtTex[i] = g_rtTex[--g_nrt]; break; }
         textures_on_create(dev, (void *)g_realCreateTex, *out);
         if (usage & D3DUSAGE_RENDERTARGET) {
             if (g_nrt < MAX_RT) g_rtTex[g_nrt++] = *out;
@@ -954,6 +991,7 @@ static void tex_size(void *t, UINT *w, UINT *h)
  *    bars at the sides.
  */
 #define FVF_MOVIE 0x1c4
+typedef HRESULT (WINAPI *GetRS8_t)(IDirect3DDevice8 *, D3DRENDERSTATETYPE, DWORD *);
 static volatile DWORD g_movieDrawTick;   /* last time a movie frame was drawn */
 int graphics_movie_playing(void) { return g_movieDrawTick && GetTickCount() - g_movieDrawTick < 150; }
 #define FILM_ROWS_SCALE (480.0f / 352.0f)   /* frame height / film height */
@@ -963,6 +1001,16 @@ static void movie_fit_quad(IDirect3DDevice8 *dev, UINT start, UINT count)
     if (fit == MOVIE_FIT_STRETCH || !g_stream0 || g_stream0Stride < 8 || !g_modeW || !g_modeH) return;
     float W = (float)g_modeW, H = (float)g_modeH;
     if (W / H < 4.0f / 3.0f + 0.01f) return;
+    /* a blended frame is the game fading the last film frame out over the menu (after the credits): drawn at the
+     * game's own size, full screen, as without ROTK Fix; fitted (and barred) it showed as a smaller ghost picture
+     * on top of the menu (#62, Athelas 1.8.7) */
+    DWORD blend = 0;
+    ((GetRS8_t)(*(void ***)dev)[51])(dev, D3DRS_ALPHABLENDENABLE, &blend);
+    if (blend) {
+        static int said;
+        if (!said) { said = 1; logf_("video: a film frame drawn blended (the fade to the menu): left full screen"); }
+        return;
+    }
     float sx = 1.0f, sy = 1.0f;
     if (fit == MOVIE_FIT_FILM) {
         sy = (W * 3.0f / 4.0f) / H;                           /* frame height grows to match the width */
@@ -1259,6 +1307,17 @@ static int draw_full_width(UINT first, UINT count)
         if (piece && !loggedPiece++) logf_("graphics: shading band drawn in pieces -> full width");
         return piece;
     }
+    /* a glow far bigger than the screen around a HUD piece (the Perfect Mode ring's, 2.3-2.7 screen heights)
+     * reaches both edges too: it is centred on its piece, not on the screen, and stays with the narrowed HUD;
+     * drawn full width it sat off the ring (#57, Athelas 1.9.0) */
+    float cx = (mn + mx) * 0.5f, cy = (ymn + ymx) * 0.5f;
+    UINT gw = 0, gh = 0;
+    tex_size(g_tex0, &gw, &gh);   /* the glow is a small texture (16x16): bigger pictures that slide or shake keep full width */
+    if ((ymx - ymn) > 2.2f && gw <= 32 && gh <= 32 && (cx < -0.05f || cx > 0.05f || cy < -0.05f || cy > 0.05f)) {
+        static int loggedGlow;
+        if (!loggedGlow++) logf_("graphics: oversized 2D draw off the screen's centre (%.2f, %.2f) -> kept with the HUD", cx, cy);
+        return 0;
+    }
     g_pictureDraw = 1;   /* cleared again below if it goes full width */
     UINT w, h;
     tex_size(g_tex0, &w, &h);
@@ -1317,7 +1376,6 @@ static void set_narrow(IDirect3DDevice8 *dev)
  * different kind of blended 3D draw (same engine code): blend factors, where the alpha
  * comes from (texture factor, material, vertex colour, texture stages) and its value.
  * Each different set is logged once (alpha in steps of 1/16), up to 200 lines. */
-typedef HRESULT (WINAPI *GetRS8_t)(IDirect3DDevice8 *, D3DRENDERSTATETYPE, DWORD *);
 typedef HRESULT (WINAPI *GetMat8_t)(IDirect3DDevice8 *, D3DMATERIAL8 *);
 static void fade_report(IDirect3DDevice8 *dev, UINT prims, UINT firstV, UINT numV)
 {
@@ -1624,7 +1682,8 @@ static HRESULT WINAPI hook_DrawPrimitive(IDirect3DDevice8 *dev, D3DPRIMITIVETYPE
     DWORD sv[3];
     DWORD so[6];
     int fix = font_colour_fix(dev, sv, start, prim_verts(pt, count));
-    int ol = outline_soften(dev, so, start, prim_verts(pt, count));
+    int ol = 0;   /* outline softening off: it made the outline look doubled (#61, Athelas 1.8.3) */
+    (void)outline_soften;
     HRESULT hr = draw_prim(dev, pt, start, count);
     if (ol) outline_restore(dev, so);
     if (fix) font_colour_restore(dev, sv);
@@ -1635,7 +1694,8 @@ static HRESULT WINAPI hook_DrawIndexedPrimitive(IDirect3DDevice8 *dev, D3DPRIMIT
     DWORD sv[3];
     DWORD so[6];
     int fix = font_colour_fix(dev, sv, g_baseVertex + mi, nv);
-    int ol = outline_soften(dev, so, g_baseVertex + mi, nv);
+    int ol = 0;   /* outline softening off: it made the outline look doubled (#61, Athelas 1.8.3) */
+    (void)outline_soften;
     HRESULT hr = draw_idx(dev, pt, mi, nv, si, pc);
     if (ol) outline_restore(dev, so);
     if (fix) font_colour_restore(dev, sv);
@@ -1712,6 +1772,54 @@ static void borderless_yield_to_shell(HWND win)
     ShowWindow(win, SW_MINIMIZE);
 }
 
+/* The game in the background. Its window procedure (0x4B2450) sets 0x5C2371 when it loses the focus (WM_ACTIVATEAPP,
+ * and WM_ACTIVATE when not windowed), and its frame step (0x4BEFC0) then only sleeps 50 ms a turn: nothing is drawn
+ * (the window goes white) and the music's last streamed piece plays on as a short loop (DSOAL, #78).
+ * PauseInBackground = 0 (the launcher's default): the game's two writes of the flag (0x4B247A, 0x4B249A) are left out
+ * and the game goes on behind other windows; it still stops while minimized (the flag set here). The sound is muted
+ * while minimized, and while another window is in front if MuteInBackground = 1 or the game stops there
+ * (PauseInBackground = 1). Watched from a thread of its own every 100 ms: the game's thread sleeps meanwhile. */
+#define ADDR_BG_FLAG 0x005C2371u
+static volatile HWND g_bgWindow;
+static int g_bgPatched;
+static DWORD WINAPI background_watch(void *arg)
+{
+    (void)arg;
+    sound_unmute_left_over();   /* (sound.c's calls all from this thread: its COM is this thread's) */
+    int was_mute = 0, was_icon = 0;
+    for (;;) {
+        Sleep(100);
+        HWND win = g_bgWindow;
+        if (!win || !IsWindow(win)) continue;
+        int icon = IsIconic(win) != 0, front = GetForegroundWindow() == win;
+        if (g_bgPatched && icon != was_icon) *(volatile BYTE *)ADDR_BG_FLAG = (BYTE)icon;   /* stopped while minimized */
+        was_icon = icon;
+        int mute = icon || (!front && (g_muteBg || g_pauseBg));
+        if (mute != was_mute) { sound_minimized(mute); was_mute = mute; }
+    }
+    return 0;
+}
+static void background_start(void)
+{
+    static int started;
+    if (started) return;
+    started = 1;
+    if (!g_pauseBg) {
+        static const BYTE w1[5] = { 0xA2, 0x71, 0x23, 0x5C, 0x00 };         /* mov [0x5C2371], al */
+        static const BYTE w2[6] = { 0x88, 0x0D, 0x71, 0x23, 0x5C, 0x00 };   /* mov [0x5C2371], cl */
+        static const BYTE nop[6] = { 0x90, 0x90, 0x90, 0x90, 0x90, 0x90 };
+        if (readable((void *)0x4B247A, 5) && !memcmp((void *)0x4B247A, w1, 5) && readable((void *)0x4B249A, 6) &&
+            !memcmp((void *)0x4B249A, w2, 6) && write_code((void *)0x4B247A, nop, 5) && write_code((void *)0x4B249A, nop, 6)) {
+            g_bgPatched = 1;
+            *(volatile BYTE *)ADDR_BG_FLAG = 0;
+            logf_("window: the game goes on behind other windows ([Window] PauseInBackground = 0); it stops while minimized");
+        } else logf_("window: the game's focus code not recognised: it stops behind other windows as before");
+    } else logf_("window: the game stops behind other windows ([Window] PauseInBackground = 1)");
+    HANDLE h = CreateThread(NULL, 0, background_watch, NULL, 0, NULL);
+    if (h) CloseHandle(h);
+    logf_("window: sound muted while minimized%s", g_muteBg || g_pauseBg ? " and behind other windows" : "");
+}
+
 static HRESULT WINAPI hook_Present(IDirect3DDevice8 *dev, const RECT *a, const RECT *b, HWND w, const RGNDATA *r)
 {
     g_presentNo++;
@@ -1757,6 +1865,8 @@ static HRESULT WINAPI hook_Present(IDirect3DDevice8 *dev, const RECT *a, const R
      * dropped and the game slowed to ~60 loops a second meanwhile. */
     HWND win = w ? w : g_window;
     borderless_yield_to_shell(win);
+    if (win) g_bgWindow = win;
+    background_start();
     if (win && IsIconic(win)) {
         static int logged;
         if (!logged++) logf_("graphics: window minimized - not presenting until it is restored");

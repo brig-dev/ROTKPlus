@@ -7,8 +7,7 @@ statistics). For the PC game, version 1.0. Nothing of the game is included: you 
 
 Credits
 -------
-The launcher and ROTK Fix are Athelas by Shagg (https://github.com/Shagg88/Athelas, MIT licence; while that page is
-down, https://sourceforge.net/projects/athelas/): this is Athelas'
+The launcher and ROTK Fix are Athelas by Shagg (https://gitlab.com/shagg88/athelas, MIT licence): this is Athelas'
 launcher made for this one game, with the ROTKPlus tab in place of the Mods tab and nothing else of the other games.
 The ROTKPlus mod and these changes are by brig-dev (https://github.com/brig-dev/ROTKPlus, MIT licence). DXVK, SDL3,
 Dear ImGui, OpenAL Soft, DSOAL and the fonts keep their own licences: see the licenses folder (with the source of the

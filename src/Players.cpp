@@ -59,7 +59,10 @@ static bool  g_askWho = true;     // [Players] AskWhoPlays: "Who is playing?" be
 static bool  g_multiPage = true;  // [Players] MultiplayerPage: one "Multiplayer" entry and its page (needs AskWhoPlays)
 static float g_nameScale = 0.8f, g_sumScale = 0.8f, g_sumY = 0.02f;
 
-static const char* const kHeroNames[9] = { "Aragorn", "Legolas", "Gimli", "Gandalf", "Sam", "Frodo", "Pippin", "Merry", "Faramir" };
+// Eowyn (9) and Sauron (10): ROTKPlus' tenth and eleventh heroes ([General] Eowyn=2), in Faramir's and Gandalf's places
+// for the game: their statistics are their own (Sauron's looks, the Witch-king and the Mouth, count as him)
+static const int kHeroes = 11;
+static const char* const kHeroNames[kHeroes] = { "Aragorn", "Legolas", "Gimli", "Gandalf", "Sam", "Frodo", "Pippin", "Merry", "Faramir", "Eowyn", "Sauron" };
 
 static int ScreenMode() { return *(const int*)0x562AC0; }
 
@@ -89,7 +92,7 @@ enum Txt {
     T_MP_TEAMS_HEAD, T_MP_NOTE_MAP, T_MP_NOTE_ARENA, T_MP_HELP, T_MP_RULE, T_MP_RULE_LAST, T_MP_RULE_TIME, T_MP_TIME,
     T_MP_MINUTES, T_MP_ROUNDS, T_MP_SINGLE, T_MP_BEST, S_KICKS, S_SPEED_HITS, S_FIERCE_HITS, S_SHIELDS, T_CARD_DOWNS,
     T_SUM_BEST_PVP, T_LAST_ENEMIES, S_VS_DOWNS, T_TO_MAP, T_CHOOSE, T_THOUSANDS, T_MP_MORE, T_MP_ALLIES, T_MP_ASGAME,
-    T_MP_RECOMMENDED, T_MP_ALLIES_ON, T_MP_GIMLI, T_HERO0, T_COUNT = T_HERO0 + 9
+    T_MP_RECOMMENDED, T_MP_ALLIES_ON, T_MP_GIMLI, T_COSTUME_HINT, T_LOOK_SAM, T_LOOK_FRODO, T_LOOK_MERRY, T_LOOK_FARAMIR, T_LOOK_RIDER, T_LOOK_KING, T_SHORT_SAM, T_SHORT_FRODO, T_SHORT_MERRY, T_SHORT_FARAMIR, T_SHORT_RIDER, T_SHORT_KING, T_LOOK_GREY, T_SHORT_GREY, T_LOOK_WITCH, T_SHORT_WITCH, T_LOOK_MOUTH, T_SHORT_MOUTH, T_LOOK_NAZGUL, T_SHORT_NAZGUL, T_NIGHT, T_NIGHT_OFF, T_NIGHT_1, T_NIGHT_2, T_NIGHT_HELP1, T_NIGHT_HELP2, T_MP_ONE, T_MP_NOTE_ONE, T_MP_SUB0, T_MP_SUB1, T_MP_SUB2, T_MP_SUB3, T_MP_SUB_NODISC, T_HERO0, T_COUNT = T_HERO0 + 11
 };
 struct TxtDef { const char* key; const char* en; const char* it; const char* fr; const char* de; const char* es; };
 static const TxtDef kTxt[] = {
@@ -368,11 +371,11 @@ static const TxtDef kTxt[] = {
       "Das Level wird auf der Karte gewaehlt", "El nivel se elige en el mapa" },
     { "MultiArenaNote", "The arena is chosen on the map", "L'arena si sceglie sulla mappa", "L'arene se choisit sur la carte",
       "Die Arena wird auf der Karte gewaehlt", "La arena se elige en el mapa" },
-    { "MultiHelp", "Up/down: entry   Left/right: change   Shoulders or Tab: other box   Confirm: start   Back: menu",
-      "Su/giu': voce   Sinistra/destra: cambia   Dorsali o Tab: altro riquadro   Conferma: inizia   Indietro: menu",
-      "Haut/bas : choix   Gauche/droite : changer   Gachettes ou Tab : autre cadre   Valider : commencer   Retour : menu",
-      "Hoch/runter: Eintrag   Links/rechts: aendern   Schultertasten oder Tab: anderer Kasten   Bestaetigen: Start   Zurueck: Menue",
-      "Arriba/abajo: opcion   Izquierda/derecha: cambiar   Gatillos o Tab: otro cuadro   Confirmar: empezar   Volver: menu" },
+    { "MultiHelp", "Up/down: entry   Left/right: change   Shoulders or Tab: next column   Confirm: start   Back: menu",
+      "Su/giu': voce   Sinistra/destra: cambia   Dorsali o Tab: colonna dopo   Conferma: inizia   Indietro: menu",
+      "Haut/bas : choix   Gauche/droite : changer   Gachettes ou Tab : colonne suivante   Valider : commencer   Retour : menu",
+      "Hoch/runter: Eintrag   Links/rechts: aendern   Schultertasten oder Tab: naechste Spalte   Bestaetigen: Start   Zurueck: Menue",
+      "Arriba/abajo: opcion   Izquierda/derecha: cambiar   Gatillos o Tab: columna siguiente   Confirmar: empezar   Volver: menu" },
     { "MultiRule", "Victory", "Vittoria", "Victoire", "Sieg", "Victoria" },
     { "MultiRuleLast", "Last one standing", "Ultimo in piedi", "Dernier debout", "Letzter steht", "Ultimo en pie" },
     { "MultiRuleTime", "Timed", "A tempo", "Au temps", "Auf Zeit", "A tiempo" },
@@ -414,6 +417,54 @@ static const TxtDef kTxt[] = {
       "\"Certainty of death. Small chance of success. What are we waiting for?\"",
       "\"Certainty of death. Small chance of success. What are we waiting for?\"",
       "\"Certainty of death. Small chance of success. What are we waiting for?\"" },
+    { "CostumeHint", "Character", "Personaggio", "Personnage", "Figur", "Personaje" },
+    // the looks' names on the character select, the score and the shop (the game's fonts: no accented capitals)
+    { "LookSam", "Sam in Mordor", "Sam a Mordor", "Sam du Mordor", "Sam in Mordor", "Sam en Mordor" },
+    { "LookFrodo", "Frodo in Mordor", "Frodo a Mordor", "Frodon du Mordor", "Frodo in Mordor", "Frodo en Mordor" },
+    { "LookMerry", "Merry of Rohan", "Merry di Rohan", "Merry du Rohan", "Merry von Rohan", "Merry de Rohan" },
+    { "LookFaramir", "Soldier of Gondor", "Soldato di Gondor", "Soldat du Gondor", "Soldat Gondors", "Soldado de Gondor" },
+    { "LookRider", "Rider of Rohan", "Cavaliere di Rohan", "Cavalier du Rohan", "Reiter von Rohan", "Jinete de Rohan" },
+    { "LookKing", "King Elessar", "Re Elessar", "Roi Elessar", "Koenig Elessar", "Rey Elessar" },
+    // the same, short: the score's and the shop's boxes take some 10 letters
+    { "ShortSam", "Sam", "Sam", "Sam", "Sam", "Sam" },
+    { "ShortFrodo", "Frodo", "Frodo", "Frodon", "Frodo", "Frodo" },
+    { "ShortMerry", "Merry", "Merry", "Merry", "Merry", "Merry" },
+    { "ShortFaramir", "Soldier", "Soldato", "Soldat", "Soldat", "Soldado" },
+    { "ShortRider", "Rider", "Cavaliere", "Cavalier", "Reiter", "Jinete" },
+    { "ShortKing", "Elessar", "Re Elessar", "Elessar", "Elessar", "Elessar" },
+    { "LookGrey", "Gandalf the Grey", "Gandalf il Grigio", "Gandalf le Gris", "Gandalf der Graue", "Gandalf el Gris" },
+    { "ShortGrey", "Gandalf", "Gandalf", "Gandalf", "Gandalf", "Gandalf" },
+    { "LookWitch", "Witch-king of Angmar", "Re Stregone di Angmar", "Roi-Sorcier d'Angmar", "Hexenkoenig von Angmar", "Rey Brujo de Angmar" },
+    { "ShortWitch", "Witch-king", "Re Stregone", "Roi-Sorcier", "Hexenkoenig", "Rey Brujo" },
+    { "LookMouth", "Mouth of Sauron", "Bocca di Sauron", "Bouche de Sauron", "Mund Saurons", "Boca de Sauron" },
+    { "ShortMouth", "Mouth of Sauron", "Bocca di Sauron", "Bouche de Sauron", "Mund Saurons", "Boca de Sauron" },
+    { "LookNazgul", "Ringwraith", "Spettro dell'Anello", "Spectre de l'Anneau", "Ringgeist", "Espectro del Anillo" },
+    { "ShortNazgul", "Ringwraith", "Spettro", "Spectre", "Ringgeist", "Espectro" },
+    // the nightmare (Nightmare.cpp): its row on the Multiplayer page and on Who is playing?, its two degrees
+    { "Nightmare", "Nightmare difficulty", "Difficolta' incubo", "Difficulte cauchemar", "Albtraum-Stufe", "Dificultad pesadilla" },
+    { "NightmareOff", "Off", "Spenta", "Desactivee", "Aus", "Desactivada" },
+    { "Nightmare1", "Brutal", "Brutale", "Brutal", "Brutal", "Brutal" },
+    { "Nightmare2", "Infernal", "Infernale", "Infernal", "Hoellisch", "Infernal" },
+    { "NightmareHelp1", "Fierce enemies, many attack you, hits x2", "Nemici feroci, in tanti vi attaccano, danni x2",
+      "Ennemis feroces, nombreux a vous attaquer, coups x2", "Wilde Feinde, viele greifen euch an, Treffer x2",
+      "Enemigos feroces, muchos te atacan, golpes x2" },
+    { "NightmareHelp2", "Nonstop assault, up to six enemies at once, hits x2", "Assalto continuo, fino a sei nemici insieme, danni x2",
+      "Assaut sans fin, jusqu'a six ennemis a la fois, coups x2", "Pausenloser Sturm, bis zu sechs Feinde zugleich, Treffer x2",
+      "Asalto sin fin, hasta seis enemigos a la vez, golpes x2" },
+    // one against all (Pvp.cpp): the mode's name and what decides who is alone
+    { "MultiOne", "Sauron against all", "Sauron contro tutti", "Sauron contre tous", "Sauron gegen alle", "Sauron contra todos" },
+    { "MultiNoteOne", "Player 1 is Sauron or one of his, alone", "Il giocatore 1 e' Sauron o un suo servo, da solo",
+      "Le joueur 1 est Sauron ou un des siens, seul", "Spieler 1 ist Sauron oder einer der Seinen, allein",
+      "El jugador 1 es Sauron o uno de los suyos, solo" },
+    // the Multiplayer page's column of the modes (layout B, 16/11/2026): a line under each mode's name
+    { "MultiSubCampaign", "the story together", "la storia insieme", "l'histoire ensemble", "die Geschichte gemeinsam",
+      "la historia juntos" },
+    { "MultiSubFfa", "each one for himself", "ognuno per se'", "chacun pour soi", "jeder fuer sich", "cada uno por su cuenta" },
+    { "MultiSubTeams", "two against two", "due contro due", "deux contre deux", "zwei gegen zwei", "dos contra dos" },
+    { "MultiSubOne", "one against the Fellowship", "uno contro la Compagnia", "un contre la Communaute",
+      "einer gegen die Gefaehrten", "uno contra la Comunidad" },
+    { "MultiSubNoDisc", "needs The Two Towers' disc", "serve il disco de Le Due Torri", "il faut le disque des Deux Tours",
+      "braucht die Disc von Die zwei Tuerme", "necesita el disco de Las Dos Torres" },
     { "HeroAragorn", "Aragorn", "Aragorn", "Aragorn", "Aragorn", "Aragorn" },
     { "HeroLegolas", "Legolas", "Legolas", "Legolas", "Legolas", "Legolas" },
     { "HeroGimli", "Gimli", "Gimli", "Gimli", "Gimli", "Gimli" },
@@ -423,6 +474,8 @@ static const TxtDef kTxt[] = {
     { "HeroPippin", "Pippin", "Pipino", "Pippin", "Pippin", "Pippin" },
     { "HeroMerry", "Merry", "Merry", "Merry", "Merry", "Merry" },
     { "HeroFaramir", "Faramir", "Faramir", "Faramir", "Faramir", "Faramir" },
+    { "HeroEowyn", "Eowyn", "Eowyn", "Eowyn", "Eowyn", "Eowyn" },
+    { "HeroSauron", "Sauron", "Sauron", "Sauron", "Sauron", "Sauron" },
 };
 static_assert(sizeof kTxt / sizeof kTxt[0] == T_COUNT, "one text per id");
 
@@ -1245,6 +1298,7 @@ static void NoteHitTaken(uint32_t hero, uint32_t ev)
     uint32_t data = 0, from = 0, kind = 0, dmg = 0;
     if (!ReadU32(ev + 0xC, data) || !ReadU32(data, from) || !ReadU32(data + 4, kind) || !ReadU32(data + 8, dmg)) return;
     const int type = from && Readable(from + 0x78, 2) ? FoeType(from) : -1;
+    NightmareHit((int)dmg);
     if (TraceOk()) Log("players: player %d hit by %08X type %X, kind %X, damage %d, life %d", s + 1, from, type, kind,
                        (int)dmg, SafeLife(hero));
 }
@@ -1521,6 +1575,8 @@ void PlayersPvpOver(const PvpResult& r)
     g_pvpTourney = r.rounds > 1;
     g_pvpRes = r;
     for (int s = 0; s < 4; ++s) g_pvpTeam[s] = PvpTeamOf(s);
+    // one against all: the Fellowship's players marked 2 (written "Fellowship" in the Last game), the lone one 3 (none)
+    if (r.oneVsAll) for (int s = 0; s < 4; ++s) if (g_pvpTeam[s] >= 0) g_pvpTeam[s] += 2;
 }
 
 // from Pvp.cpp at the end of every round of a tournament (test of 04/11/2026: a single game counted as a round, the
@@ -1606,7 +1662,7 @@ static std::string SumLine(const SumRow& r)
 {
     std::string s = Txt(g_sumKind == 3 ? T_SUM_PVP_LINE : T_SUM_LINE);
     s = Replace(s, "{name}", r.name);
-    s = Replace(s, "{hero}", r.hero >= 0 && r.hero <= 8 ? Txt(T_HERO0 + r.hero) : std::string("?"));
+    s = Replace(s, "{hero}", r.hero >= 0 && r.hero < kHeroes ? Txt(T_HERO0 + r.hero) : std::string("?"));
     s = Replace(s, "{k}", Num(r.k));
     s = Replace(s, "{a}", Num(r.a));
     s = Replace(s, "{d}", Num(r.d));
@@ -1684,6 +1740,7 @@ static void NoteCombos()
         if (st != g_lastState[s]) {
             g_stateSince[s] = GetTickCount() | 1;
             if (st >= 0) ++g_states[s][st];
+            EowynVoice(s + 1, st);   // (Eowyn.cpp: her own voice)
             if (st == 0x44) g_live[s].lastSpear = GetTickCount() | 1;   // spear_throw
             if (st == 0x1E) ++g_live[s].kicks;   // phys: the physical attack (Aragorn's kick, a shove with the staff...)
             // a blow parried: the guard's reactions parry_rear, parry_sweep, parry_left (2), parry_right (2); parry_0,
@@ -1693,7 +1750,7 @@ static void NoteCombos()
                 if (g_stateLogged[st] < 2) {
                     ++g_stateLogged[st];
                     Log("players: state %X %s by player %d (%s): %s%s", st, StateName(st), s + 1,
-                        g_live[s].hero >= 0 && g_live[s].hero <= 8 ? kHeroNames[g_live[s].hero] : "?", Trail(s).c_str(),
+                        g_live[s].hero >= 0 && g_live[s].hero < kHeroes ? kHeroNames[g_live[s].hero] : "?", Trail(s).c_str(),
                         StateName(st));
                 } else if (TraceOk()) Log("st %d %X %s", s + 1, st, StateName(st));
             }
@@ -1704,7 +1761,7 @@ static void NoteCombos()
                 if (logged[st] < (st >= 0x3C && st <= 0x41 ? 30 : 3) || TraceOk()) {
                     ++logged[st];
                     Log("players: combo state %X by player %d (%s): %s%s", st, s + 1,
-                        g_live[s].hero >= 0 && g_live[s].hero <= 8 ? kHeroNames[g_live[s].hero] : "?", Trail(s).c_str(),
+                        g_live[s].hero >= 0 && g_live[s].hero < kHeroes ? kHeroNames[g_live[s].hero] : "?", Trail(s).c_str(),
                         StateName(st));
                 }
             }
@@ -1722,7 +1779,7 @@ static void NotePlayers()
     const bool coop = *(const int*)0x562A98 == 1;
     const int heroes[4] = { ReadHeroVar(0x562A84), coop ? ReadHeroVar(0x562A88) : -1, HeroOfSlot(2), HeroOfSlot(3) };
     for (int s = 0; s < 4; ++s)
-        if (heroes[s] >= 0 && (s == 0 || g_players[s] != 0)) { g_live[s].present = true; g_live[s].hero = heroes[s]; }
+        if (heroes[s] >= 0 && (s == 0 || g_players[s] != 0)) { g_live[s].present = true; g_live[s].hero = EowynStatHero(heroes[s], s + 1); }
 }
 
 // from Coop.cpp (LoadPackages) when a game level (not the menu) is being loaded; level = the code of its file
@@ -1786,7 +1843,7 @@ void PlayersLevelLeave(bool won)
     std::vector<SumRow> rows;
     for (int s = 0; s < 4; ++s) {
         Live& l = g_live[s];
-        if (!l.present || l.hero < 0 || l.hero > 8) continue;
+        if (!l.present || l.hero < 0 || l.hero >= kHeroes) continue;
         const std::string name = PlayerName(s);
         const int h = l.hero;
         // a player without a name is a guest: in the summary, but no statistics (otherwise "Player 3" would collect
@@ -1908,7 +1965,7 @@ void PlayersLevelLeave(bool won)
         g_sumTourney = false;
         if (g_levelPvp && g_pvpWinner != -2) {   // "Teams, heroes only, timed 2 minutes, best of 3"
             const PvpResult& r = g_pvpRes;
-            std::string m = Txt(r.teams ? T_MP_TEAMS : T_MP_FFA) + ", " + Txt(r.heroesOnly ? T_MP_HEROES : T_LAST_ENEMIES) + ", ";
+            std::string m = Txt(r.oneVsAll ? T_MP_ONE : r.teams ? T_MP_TEAMS : T_MP_FFA) + ", " + Txt(r.heroesOnly ? T_MP_HEROES : T_LAST_ENEMIES) + ", ";
             if (r.timed) m += Txt(T_MP_RULE_TIME) + " " + Replace(Txt(T_MP_MINUTES), "{n}", std::to_string(r.minutes));
             else m += Txt(T_MP_RULE_LAST) + " " + LangText(r.lives == 1 ? 24 : 25, r.lives);
             if (r.rounds > 1) m += ", " + Replace(Txt(T_MP_BEST), "{n}", std::to_string(r.rounds));
@@ -1948,11 +2005,11 @@ static int  g_lineupRow;
 static bool g_lineupDone;             // Start was confirmed: Screens.cpp runs the menu entry's own confirmation
 static int  g_lineupLogged;
 // the Multiplayer page (Who is playing? with the game's mode and rules on the left; below, "Multiplayer")
-enum { MP_CAMPAIGN, MP_FFA, MP_TEAMS };
-enum { MR_MODE = 10, MR_PLAYERS, MR_SPLIT, MR_ENEMIES, MR_RULE, MR_LIVES, MR_TIME, MR_ROUNDS, MR_MORE, MR_ALLIES, MR_START = 20,
+enum { MP_CAMPAIGN, MP_FFA, MP_TEAMS, MP_ONE };   // MP_ONE: one against all (3 or 4 players)
+enum { MR_MODE = 10, MR_PLAYERS, MR_SPLIT, MR_ENEMIES, MR_RULE, MR_LIVES, MR_TIME, MR_ROUNDS, MR_MORE, MR_ALLIES, MR_NIGHT, MR_START = 21,
        MR_BACK };   // its rows (0..3 the places)
 static bool g_multi;                  // the line-up page is the Multiplayer page
-static int  g_mpMode, g_mpCoopN = 3, g_mpFfaN = 2, g_mpLives = 2, g_mpSplit;
+static int  g_mpMode, g_mpCoopN = 3, g_mpFfaN = 2, g_mpOneN = 4, g_mpLives = 2, g_mpSplit;
 static bool g_mpEnemies = true, g_mpTimed;
 static int  g_mpMinutes = 3, g_mpRounds = 1;
 // the campaign: more enemies (tenths: 10 as in the game ... 30 three times; the recommended one follows the players) and
@@ -1964,6 +2021,9 @@ static int  MpRecommended(int players) { return players >= 4 ? 20 : players == 3
 // from the co-op ones ([Coop] SingleEnemyFactor, SingleMoreAllies): alone, as in the game unless chosen
 static int  g_spMore = 10;
 static int  g_spAlly = 0;
+// the nightmare ([Coop] Nightmare, SingleNightmare: 0 off, 1-2 its degrees; Nightmare.cpp; an older 3 is the second)
+static int  g_mpNight = 0, g_spNight = 0;
+static int  NightStep(int v, int dir) { if (v > 2) v = 2; return v + dir > 2 ? 0 : v + dir < 0 ? 2 : v + dir; }
 // The factors offered (09/11/2026): as in the game, x1.5, x2 (the recommended ones with three and four players), x3, x5
 // and x7 (kMaxFactor); the steps of a half in between made no difference to see. The allies have "as the enemies" (0)
 // before them. A value saved before (x2.5, x4...) is taken to the nearest one (the lower when halfway).
@@ -2045,7 +2105,7 @@ static void LoadTable()
             v["Excellent"] = 23456; v["Good"] = 34567; v["Fair"] = 45678; v["Experience"] = 9876543;
             v["PvpGames"] = 4567; v["PvpWins"] = 2345; v["PvpKills"] = 34567; v["PvpFalls"] = 12345;
             v["BestKills"] = 999; v["BestPerfect"] = 888; v["BestAssists"] = 777; v["FastestPvpWin"] = 61;
-            for (int h = 0; h < 9; ++h) {
+            for (int h = 0; h < kHeroes; ++h) {
                 v[HeroKey(h, "")] = 1000 + h; v[HeroKey(h, "Wins")] = 900 + h; v[HeroKey(h, "Pvp")] = 100;
                 v[HeroKey(h, "Kills")] = 99999; v[HeroKey(h, "Assists")] = 8888; v[HeroKey(h, "Deaths")] = 777;
             }
@@ -2164,6 +2224,7 @@ bool PlayersOpenLineup(int n)
         g_spMore = GoodMore(more) ? SnapMore(more) : 10;
         const int ally = IniInt("Coop", "SingleAllyFactor", 0);
         g_spAlly = GoodMore(ally) ? SnapMore(ally) : 0;
+        g_spNight = NightStep(IniInt("Coop", "SingleNightmare", 0), 0);
     }
     g_lineupRow = n;   // on Start
     g_lineupDone = false;
@@ -2188,7 +2249,8 @@ bool PlayersOpenLineup(int n)
 // Start hands them to Screens.cpp (PlayersMultiChoice), which runs the Co-op entry's own confirmation.
 static const int kSplitTeam1[3] = { 12, 13, 14 };   // the two players of team 1 ([PvP] Team1)
 
-static int MpPlayers() { return g_mpMode == MP_TEAMS ? 4 : g_mpMode == MP_FFA ? g_mpFfaN : g_mpCoopN; }
+static bool MpModeOk(int m) { return m != MP_ONE || EowynSauronReady(); }
+static int MpPlayers() { return g_mpMode == MP_TEAMS ? 4 : g_mpMode == MP_FFA ? g_mpFfaN : g_mpMode == MP_ONE ? g_mpOneN : g_mpCoopN; }
 
 static int MpTeamOf(int slot)
 {
@@ -2196,16 +2258,17 @@ static int MpTeamOf(int slot)
     return slot == t1 / 10 - 1 || slot == t1 % 10 - 1 ? 0 : 1;
 }
 
-// the rows of a box: 0 the game's, 1 who plays (the places)
+// the rows of a box: 0 the rules, 1 who plays (the places), 2 the modes (one row: up and down change the mode)
 static void MpRows(int box, std::vector<int>& rows)
 {
     rows.clear();
     if (box == 1) { for (int r = 0; r < g_lineupN; ++r) rows.push_back(r); return; }
-    rows.push_back(MR_MODE);
+    rows.push_back(MR_MODE);   // (the mode, the first row of the game's box)
     rows.push_back(g_mpMode == MP_TEAMS ? MR_SPLIT : MR_PLAYERS);
     if (g_mpMode == MP_CAMPAIGN) {
         rows.push_back(MR_MORE);
         rows.push_back(MR_ALLIES);
+        rows.push_back(MR_NIGHT);
     }
     if (g_mpMode != MP_CAMPAIGN) {
         rows.push_back(MR_ENEMIES);
@@ -2217,15 +2280,16 @@ static void MpRows(int box, std::vector<int>& rows)
 
 static int g_mpBox;   // the box the cursor is in, or the last one before Start and Back
 
-static int MpBoxOf(int id) { return id < 4 ? 1 : id < MR_START ? 0 : -1; }   // -1 Start, Back
+static int MpBoxOf(int id) { return id < 4 ? 1 : id < MR_START ? 0 : -1; }   // -1 Start, Back (the mode: the game's box)
 
 // the shoulder buttons, Tab, Page Up / Page Down: the other box, on the row at the same height (or its last one)
 static void MpSwitchBox()
 {
     const int from = MpBoxOf(g_lineupRow);
     std::vector<int> cur, other;
-    MpRows(from < 0 ? g_mpBox : from, cur);
-    g_mpBox = (from < 0 ? g_mpBox : from) ^ 1;
+    const int was = from == 0 || from == 1 ? from : g_mpBox == 1 ? 1 : 0;
+    MpRows(was, cur);
+    g_mpBox = was == 0 ? 1 : 0;   // the two columns under the tabs: the rules, who plays
     MpRows(g_mpBox, other);
     int at = 0;
     for (int i = 0; i < (int)cur.size(); ++i) if (cur[i] == g_lineupRow) at = i;
@@ -2247,8 +2311,12 @@ static int Wrap(int v, int lo, int hi) { return v > hi ? lo : v < lo ? hi : v; }
 static void MpStep(int id, int dir)
 {
     switch (id) {
-    case MR_MODE: g_mpMode = Wrap(g_mpMode + dir, MP_CAMPAIGN, MP_TEAMS); break;
+    case MR_MODE:
+        g_mpMode = Wrap(g_mpMode + dir, MP_CAMPAIGN, MP_ONE);
+        if (!MpModeOk(g_mpMode)) g_mpMode = Wrap(g_mpMode + dir, MP_CAMPAIGN, MP_ONE);   // (Sauron against all without Sauron)
+        break;
     case MR_PLAYERS: {
+        if (g_mpMode == MP_ONE) { g_mpOneN = g_mpOneN == 3 ? 4 : 3; break; }
         int& n = g_mpMode == MP_FFA ? g_mpFfaN : g_mpCoopN;
         n = Wrap(n + dir, 2, 4);
         if (g_mpMode == MP_CAMPAIGN) g_mpMore = MpRecommended(n);   // the recommended one for the new number of players
@@ -2262,6 +2330,7 @@ static void MpStep(int id, int dir)
     case MR_ROUNDS: g_mpRounds = g_mpRounds == 1 ? (dir > 0 ? 3 : 5) : g_mpRounds == 3 ? (dir > 0 ? 5 : 1) : (dir > 0 ? 1 : 3); break;
     case MR_MORE: g_mpMore = MoreStep(g_mpMore, dir); break;
     case MR_ALLIES: g_mpAlly = AllyStep(g_mpAlly, dir); break;
+    case MR_NIGHT: g_mpNight = NightStep(g_mpNight, dir); break;
     default: return;
     }
     SetLineupN(MpPlayers());
@@ -2269,7 +2338,9 @@ static void MpStep(int id, int dir)
 
 static void MpLoad()
 {
-    g_mpMode = Wrap(IniInt("Multiplayer", "Mode", MP_CAMPAIGN), MP_CAMPAIGN, MP_TEAMS);
+    g_mpMode = Wrap(IniInt("Multiplayer", "Mode", MP_CAMPAIGN), MP_CAMPAIGN, MP_ONE);
+    if (!MpModeOk(g_mpMode)) g_mpMode = MP_FFA;
+    g_mpOneN = IniInt("Multiplayer", "OnePlayers", 4) == 3 ? 3 : 4;
     const int coop = IniInt("Coop", "Players", 3), ffa = IniInt("PvP", "Players", 2), lives = IniInt("PvP", "Lives", 2);
     g_mpCoopN = coop < 2 || coop > 4 ? 3 : coop;
     g_mpFfaN = ffa < 2 || ffa > 4 ? 2 : ffa;
@@ -2285,6 +2356,7 @@ static void MpLoad()
     g_mpMore = GoodMore(more) ? SnapMore(more) : MpRecommended(g_mpCoopN);
     const int ally = IniInt("Coop", "AllyFactor", 0);
     g_mpAlly = GoodMore(ally) ? SnapMore(ally) : 0;
+    g_mpNight = NightStep(IniInt("Coop", "Nightmare", 0), 0);
 }
 
 bool PlayersMultiEnabled() { return g_enabled && g_askWho && g_multiPage; }
@@ -2310,6 +2382,7 @@ bool PlayersMultiChoice(MultiChoice& m)
     m.players = MpPlayers();
     m.versus = g_mpMode != MP_CAMPAIGN;
     m.teams = g_mpMode == MP_TEAMS;
+    m.oneVsAll = g_mpMode == MP_ONE;
     m.enemies = g_mpEnemies;
     m.timed = g_mpTimed;
     m.lives = g_mpLives;
@@ -2323,6 +2396,15 @@ static void LineupCycle(int row, int dir);
 static void BeginEditLineup(int row);
 static void LineupStart();
 
+// a click on a mode of the Multiplayer page's left column
+static void MpSetMode(int m)
+{
+    if (!MpModeOk(m)) return;
+    g_mpMode = m < MP_CAMPAIGN ? MP_CAMPAIGN : m > MP_ONE ? MP_ONE : m;
+    SetLineupN(MpPlayers());
+    g_lineupRow = MR_MODE;
+}
+
 static void MultiAction(int action, int slot)
 {
     if (slot >= 1 && slot <= 3) {   // another player's controller: only its own place
@@ -2330,11 +2412,11 @@ static void MultiAction(int action, int slot)
         return;
     }
     const int id = g_lineupRow, box = MpBoxOf(id);
-    if (box >= 0) g_mpBox = box;
+    if (box == 0 || box == 1) g_mpBox = box;
     if (action == 0 || action == 2) {
         // one box and Start, Back as a loop: down from its last row to Start, up from its first row to Back
         std::vector<int> rows;
-        MpRows(g_mpBox, rows);
+        MpRows(g_mpBox == 1 ? 1 : 0, rows);
         rows.push_back(MR_START);
         rows.push_back(MR_BACK);
         int at = -1;
@@ -2416,16 +2498,22 @@ static void LineupStart()
     if (SingleOptions()) {
         IniWriteInt("Coop", "SingleEnemyFactor", g_spMore);
         IniWriteInt("Coop", "SingleAllyFactor", g_spAlly);
+        IniWriteInt("Coop", "SingleNightmare", g_spNight);
         SpawnersConfigure(true, g_spMore, g_spAlly);
+        NightmareConfigure(g_spNight);
     }
     if (g_multi) {   // the Multiplayer page's own choices (the versus ones: Pvp.cpp, PvpConfigure)
         IniWriteInt("Multiplayer", "Mode", g_mpMode);
+        IniWriteInt("Multiplayer", "OnePlayers", g_mpOneN);
         IniWriteInt("Coop", "Players", g_mpCoopN);
         if (g_mpMode == MP_CAMPAIGN) {
             IniWriteInt("Coop", "EnemyFactor", g_mpMore);
             IniWriteInt("Coop", "AllyFactor", g_mpAlly);
+            IniWriteInt("Coop", "Nightmare", g_mpNight);
             SpawnersConfigure(false, g_mpMore, g_mpAlly);
+            NightmareConfigure(g_mpNight);
         }
+        if (g_mpMode != MP_CAMPAIGN) NightmareConfigure(0);   // never in a versus game
         Log("players: multiplayer: mode %d, %d players, enemies %d, %s, %d round(s), team 1 = %d", g_mpMode, MpPlayers(),
             g_mpEnemies, g_mpTimed ? (std::to_string(g_mpMinutes) + " minutes").c_str() : (std::to_string(g_mpLives) + " lives").c_str(),
             g_mpRounds, kSplitTeam1[g_mpSplit]);
@@ -2457,7 +2545,7 @@ static void LineupAction(int action, int slot)
     // the rows in order: the places, a Single game's two choices, Start, Back
     int order[8], n = 0, at = 0;
     for (int r = 0; r < g_lineupN; ++r) order[n++] = r;
-    if (SingleOptions()) { order[n++] = MR_MORE; order[n++] = MR_ALLIES; }
+    if (SingleOptions()) { order[n++] = MR_MORE; order[n++] = MR_ALLIES; order[n++] = MR_NIGHT; }
     order[n++] = g_lineupN;
     order[n++] = g_lineupN + 1;
     for (int i = 0; i < n; ++i) if (order[i] == g_lineupRow) at = i;
@@ -2468,6 +2556,8 @@ static void LineupAction(int action, int slot)
     else if ((action == 4 || action == 5) && g_lineupRow == MR_ALLIES) g_spAlly = AllyStep(g_spAlly, action == 4 ? 1 : -1);
     else if (action == 7 && g_lineupRow == MR_ALLIES) g_spAlly = AllyStep(g_spAlly, 1);
     else if (action == 7 && g_lineupRow == MR_MORE) g_spMore = MoreStep(g_spMore, 1);
+    else if ((action == 4 || action == 5) && g_lineupRow == MR_NIGHT) g_spNight = NightStep(g_spNight, action == 4 ? 1 : -1);
+    else if (action == 7 && g_lineupRow == MR_NIGHT) g_spNight = NightStep(g_spNight, 1);
     else if (action == 7) {
         if (g_lineupRow < g_lineupN) {
             if (g_lineup[g_lineupRow] == kNewName) BeginEditLineup(g_lineupRow);
@@ -2868,6 +2958,10 @@ static void LeftClick()
     MenuIdleReset();
     if (!over) return;
     const ClickArea h = *over;   // the action may change the page, and with it the list
+    if (h.kind == H_SELECT && g_page == P_LINEUP && g_multi && h.idx >= 40 && h.idx < 44) {   // a mode of the Multiplayer page
+        MpSetMode(h.idx - 40);
+        return;
+    }
     switch (h.kind) {
     case H_SELECT: SelectHit(h.idx); PageAction(7, 0); break;
     case H_LEFT: case H_RIGHT:
@@ -2899,7 +2993,7 @@ static void MouseFrame()
     const bool moved = fabsf(x - lastX) > 0.002f || fabsf(y - lastY) > 0.002f;
     lastX = x; lastY = y;
     const ClickArea* over = AreaAt(x, y);
-    if (over && moved && over->kind == H_SELECT) SelectHit(over->idx);
+    if (over && moved && over->kind == H_SELECT && !(g_multi && over->idx >= 40 && over->idx < 44)) SelectHit(over->idx);
     if (rightClick) { g_typedAt = GetTickCount(); MenuIdleReset(); PageAction(8, 0); }
 }
 
@@ -3154,10 +3248,37 @@ static void Put(const std::string& text, float x, float y, float scale, int styl
 
 // Gimli's line when the enemies are at the highest factor: a quotation, centred under the page above the line of the
 // buttons, on one row (in the box it was squeezed in rows: 09/11/2026); no name under it: everybody knows it
-static void PutGimli()
+// the nightmare's degree beside its value: two diamonds, lit dark red up to the degree (Quad, as the arrows)
+static void Quad(const float* xs, const float* ys, float alpha, float r, float g, float b);
+static void ColorRect(float x0, float y0, float x1, float y1, float alpha, float r, float g, float b);
+static float NightPips(float x, float y, float h, int degree)
+{
+    const float w = h * 0.62f, gap = h * 0.30f;
+    for (int i = 0; i < 2; ++i) {
+        const float cx = x + i * (w + gap) + w * 0.5f, cy = y + h * 0.5f;
+        const float xs[4] = { cx, cx + w * 0.5f, cx - w * 0.5f, cx }, ys[4] = { cy - h * 0.5f, cy, cy, cy + h * 0.5f };
+        const bool lit = i < degree;
+        const float xo[4] = { cx, cx + w * 0.5f + 0.003f, cx - w * 0.5f - 0.003f, cx }, yo[4] = { cy - h * 0.5f - 0.004f, cy, cy, cy + h * 0.5f + 0.004f };
+        Quad(xo, yo, 0.9f, lit ? 0.32f : 0.20f, lit ? 0.05f : 0.17f, lit ? 0.04f : 0.15f);   // the rim
+        Quad(xs, ys, 1.0f, lit ? 0.80f : 0.08f, lit ? 0.10f : 0.07f, lit ? 0.07f : 0.07f);
+    }
+    return 2 * w + gap;
+}
+static std::string NightHelp(int degree)
+{
+    // what each degree does (Nightmare.cpp), one line each
+    const int d = degree < 1 ? 1 : degree > 2 ? 2 : degree;
+    return Txt(T_NIGHT_HELP1 + d - 1);
+}
+static void NightGlow(float x0, float y0, float x1, float y1, int degree)
+{
+    if (degree > 0) ColorRect(x0, y0, x1, y1, 0.10f + 0.105f * degree, 0.55f, 0.03f, 0.02f);
+}
+
+static void PutGimli(float y = 0.83f)
 {
     const std::string t = Txt(T_MP_GIMLI);
-    Put(t, 0.5f, 0.83f, g_tableScale * 0.85f, ST_SEL, 2, 0.86f);
+    Put(t, 0.5f, y, g_tableScale * 0.85f, ST_SEL, 2, 0.86f);
 }
 
 static void Text(const std::string& s, float x, float y, float scale, bool hi) { Put(s, x, y, scale, hi ? ST_SEL : ST_VALUE); }
@@ -3232,6 +3353,77 @@ static void DarkRect(float x0, float y0, float x1, float y1, float alpha, float 
 // and base as quads (Quad, as the pages' rectangles), drawn above the banner of a tournament's winner (Hud.cpp). First
 // the whole cup a little larger in dark bronze (its outline), then the gold: the bowl's left half lit, the right half in
 // shade, a light stripe on the left, a darker inside (test of 04/11/2026: one flat gold looked like a sticker).
+// the character select's hint over the name of a hero with another look (Eowyn.cpp), drawn as tpl (a label of the
+// character select: the main menu's labels, Put's templates, are not there), centred on x
+// a gold arrow pointing up or down, cx its middle, y its top, h its height (fractions of the screen; its width as its
+// height on a 16:9 screen): first a little larger in dark bronze (its outline), then the gold, its left half lit
+static void GoldArrow(float cx, float y, float h, bool up)
+{
+    const float k = 9.0f / 16.0f;
+    auto tri = [&](float m, float shrink, float r, float g, float b, bool leftHalf) {
+        const float hw = (h * 0.62f + m) * k * shrink, top = y - m, bottom = y + h + m, tipY = up ? top : bottom, baseY = up ? bottom : top;
+        const float xl = cx - hw, xr = leftHalf ? cx : cx + hw;
+        // the rectangle's order (top left, top right, bottom left, bottom right) with the tip's edge made one point
+        const float xs[4] = { up ? cx : xl, up ? cx : xr, up ? xl : cx, up ? xr : cx };
+        const float ys[4] = { up ? tipY : baseY, up ? tipY : baseY, up ? baseY : tipY, up ? baseY : tipY };
+        Quad(xs, ys, 1.0f, r, g, b);
+    };
+    tri(h * 0.16f, 1.0f, 0.28f, 0.17f, 0.05f, false);   // the outline
+    tri(0.0f, 1.0f, 0.80f, 0.60f, 0.22f, false);        // the gold in shade
+    tri(0.0f, 1.0f, 1.0f, 0.84f, 0.40f, true);          // its left half lit
+}
+
+// the character select's hint for a hero with another look (Eowyn.cpp): a gold arrow over its name and one under it,
+// the word "Costume" small beside the lower one, in tpl's font (a label of the character select: the main menu's
+// labels, Put's templates, are not there). cx the name's middle, top and bottom its letters' (fractions of the screen)
+// The game's own arrows (the shop's, ROTKPlus_icons\ArrowUp.raw and ArrowDown.raw, made by Icons.cpp the first time the
+// game draws them, in the shop) when they are there, else gold ones drawn here.
+static void* IconTexture(const char* key);
+static void DrawIcon(void* tex, float x0, float y0, float x1, float y1, float shade);
+// the character select's hint for a hero with another look (Eowyn.cpp): an arrow up over an arrow down, x their left
+// edge, from top to bottom (the name's letters: fractions of the screen), the word "Costume" small to their right, in
+// tpl's font (a label of the character select: the main menu's labels, Put's templates, are not there). Test of
+// 13/11/2026: over and under the name, the lower arrow was too near the help line ("F1 Guida")
+void PlayersDrawCostumeHint(uint8_t* tpl, float x, float top, float bottom)
+{
+    const float gap = 0.004f, h = (bottom - top - gap) * 0.5f, k = 9.0f / 16.0f;
+    void* up = IconTexture("ArrowUp");
+    void* down = up ? IconTexture("ArrowDown") : nullptr;
+    float right;
+    if (up && down) {   // (their icons are square: as wide as high on a 16:9 screen)
+        const float s = h * 1.3f, w = s * k;
+        DrawIcon(up, x, top + h - s, x + w, top + h, 1.0f);
+        DrawIcon(down, x, bottom - h, x + w, bottom - h + s, 1.0f);
+        right = x + w;
+    } else {
+        const float hw = h * 0.62f * k;
+        GoldArrow(x + hw, top, h, true);
+        GoldArrow(x + hw, bottom - h, h, false);
+        right = x + 2.0f * hw;
+    }
+    if (!tpl) return;
+    TextWith(tpl, Txt(T_COSTUME_HINT), right + 0.008f, (top + bottom) * 0.5f - 0.014f, 0.72f);   // (x: its left edge)
+}
+
+// a text's width in a label's font (Eowyn.cpp: a hero's name on the character select), in fractions of the screen
+float PlayersTextWidth(const uint8_t* label, const char* s)
+{
+    float w = TextWidthRaw(label, s, 1.0f);
+    return w > 2.0f ? w / 512.0f : w;
+}
+
+// a look's name (0 Sam of Mordor, 1 Frodo of Mordor, 2 Merry of Rohan, 3 Soldier of Gondor, 4 Rider of Rohan,
+// 5 King Elessar)
+const char* PlayersLookName(int which, bool brief)
+{
+    if (which == 6) return Txt(brief ? T_SHORT_GREY : T_LOOK_GREY).c_str();
+    if (which == 7) return Txt(brief ? T_SHORT_WITCH : T_LOOK_WITCH).c_str();
+    if (which == 8) return Txt(brief ? T_SHORT_MOUTH : T_LOOK_MOUTH).c_str();
+    if (which == 9) return Txt(brief ? T_SHORT_NAZGUL : T_LOOK_NAZGUL).c_str();
+    if (which < 0 || which > 5) return nullptr;
+    return Txt((brief ? T_SHORT_SAM : T_LOOK_SAM) + which).c_str();
+}
+
 void PlayersDrawCup(float cx, float top, float h)
 {
     const float k = 9.0f / 16.0f, w = h * k;   // as wide as tall on the screen
@@ -3513,7 +3705,7 @@ static const Totals* TotalsOf(const std::string& name)
 
 static void* HeroIcon(int h)
 {
-    if (h < 0 || h > 8) return nullptr;
+    if (h < 0 || h >= kHeroes) return nullptr;
     char key[8];
     sprintf_s(key, "Hero%d", h);
     return IconTexture(key);
@@ -3682,42 +3874,64 @@ static void DrawMain()
     Help(Txt(T_MAIN_HELP));
 }
 
-// a place's name for the teams' lines: the name, or "Player N"
-static std::string PlaceName(int r)
+// The Multiplayer page, layout B (chosen on 16/11/2026, the fourth mode had made "one table" crowded): three dark boxes
+// side by side, the box with the cursor a little darker. On the left the modes, as the main menu's entries, each with
+// a line under it (up and down change the mode, the mouse picks one); in the middle the rules of that mode only, each
+// on two lines (its name, then its value between two arrows); on the right who plays, each place with the side it is on
+// under the name (the Sun's and the Moon's teams, Sauron and the Fellowship). Under the boxes one line about the mode
+// (or what the nightmare does, or Gimli at the highest factor), then Start and Back side by side.
+// Since 18/11/2026 (the page was confusing; of the mockups, B was chosen after trying A, the tabs): two boxes, the
+// game's (the mode its first row, what the mode is under it, then its rules, one a line) and who plays; the box with
+// the cursor framed in gold. Texts no smaller than 85% (smaller, the font's letters break up).
+static void MpFrame(float x0, float y0, float x1, float y1)
 {
-    return RealName(g_lineup[r]) ? g_lineup[r] : g_playerLabel[r];
+    const float tx = 0.0018f, ty = 0.0032f;
+    ColorRect(x0, y0, x1, y0 + ty, 0.85f, 0.72f, 0.6f, 0.36f);
+    ColorRect(x0, y1 - ty, x1, y1, 0.85f, 0.72f, 0.6f, 0.36f);
+    ColorRect(x0, y0, x0 + tx, y1, 0.85f, 0.72f, 0.6f, 0.36f);
+    ColorRect(x1 - tx, y0, x1, y1, 0.85f, 0.72f, 0.6f, 0.36f);
+}
+// the one scale at which every text fits in maxW (at most scale, at least floor of it)
+static float MpFitScale(int style, const std::vector<std::string>& texts, float scale, float maxW, float floor = 0.85f)
+{
+    float f = 1.0f;
+    for (const std::string& t : texts) {
+        const float w = TextWidth(style, t, scale);
+        if (w > maxW && w > 0.0f) f = (std::min)(f, maxW / w);
+    }
+    return scale * (std::max)(f, floor);
 }
 
-// The Multiplayer page, layout "one table" (chosen on 04/11/2026): two dark boxes side by side, the game on the left
-// (each rule a row with its value between two arrows) and who plays on the right (the places); the box with the cursor
-// a little darker; Start and Back side by side under the boxes. The teams are the Sun's (gold) and the Moon's
-// (silver-blue).
 static void DrawMulti()
 {
     std::vector<int> rows;
     MpRows(0, rows);
-    // up to seven rows on the left (a tournament with teams): a little closer then, and the boxes as tall as the longer
-    const float s = g_scale, ts = s * 0.85f, vs = s * 0.75f, rowH = rows.size() > 5 ? 0.052f : 0.06f;
-    const float lx = 0.05f, lr = 0.47f, rx = 0.53f, rr = 0.95f, top = 0.165f;
-    const float leftEnd = top + 0.075f + rowH * (float)rows.size() + (g_mpMode == MP_TEAMS ? 0.175f : 0.07f);
-    const float rightEnd = top + 0.075f + rowH * (float)g_lineupN + 0.03f;
-    const float bottom = (std::min)(0.80f, (std::max)(0.665f, (std::max)(leftEnd, rightEnd)));
+    const float s = g_scale, ts = s * 0.85f, vs = s * 0.75f;
+    const float top = 0.165f, bottom = 0.72f, lx = 0.055f, lr = 0.585f, rx = 0.60f, rr = 0.945f;
+    const float ruleH = 0.065f, whoH = 0.09f;
     const int box = MpBoxOf(g_lineupRow);
     Put(Txt(T_MP_TITLE), 0.06f, 0.075f, s * 1.2f, ST_TITLE);   // (Txt also loads g_playerLabel)
-    DarkRect(lx, top, lr, bottom, g_shade * (box == 0 ? 1.3f : 0.85f));
-    DarkRect(rx, top, rr, bottom, g_shade * (box == 1 ? 1.3f : 0.85f));
-    // the game
-    Heading(Txt(T_MP_GAME), lx + 0.02f, top + 0.02f, lr - 0.02f);
-    float y = top + 0.075f;
-    for (int id : rows) {
-        const bool sel = g_lineupRow == id;
-        int label = T_MP_MODE;
+    static const int kModeName[4] = { T_MP_CAMPAIGN, T_MP_FFA, T_MP_TEAMS, T_MP_ONE };
+    DarkRect(lx - 0.02f, top, lr + 0.008f, bottom, g_shade * (box == 0 ? 1.25f : 0.8f));
+    DarkRect(rx - 0.004f, top, rr + 0.02f, bottom, g_shade * (box == 1 ? 1.25f : 0.8f));
+    if (box == 0) MpFrame(lx - 0.02f, top, lr + 0.008f, bottom);
+    else if (box == 1) MpFrame(rx - 0.004f, top, rr + 0.02f, bottom);
+    const float ctop = top + 0.02f;
+    // the rules of the mode, one a line: the name, then the value between two arrows, each column at one size
+    Heading(Txt(T_MP_GAME), lx, ctop, lr - 0.01f);
+    static const int kRuleLabel[] = { T_MP_PLAYERS, T_MP_SPLIT, T_MP_ENEMIES, T_MP_RULE, T_MP_LIVES, T_MP_TIME, T_MP_ROUNDS,
+                                      T_MP_MORE, T_MP_ALLIES, T_NIGHT };   // (MR_PLAYERS to MR_NIGHT, in their order)
+    const float labelCol = 0.225f;
+    std::vector<std::string> labels;
+    for (int id : rows) labels.push_back(Txt(id == MR_MODE ? T_MP_MODE : kRuleLabel[id - MR_PLAYERS]));
+    const float labelS = MpFitScale(ST_LABEL, labels, vs * 0.9f, labelCol);
+    const float ax = lx + 0.015f + labelCol + 0.012f, ah = 0.03f, aw = ah * 0.48f, nx = ax + aw + 0.008f;
+    auto ruleValue = [&](int id) {
         std::string value;
         switch (id) {
-        case MR_MODE: value = Txt(g_mpMode == MP_CAMPAIGN ? T_MP_CAMPAIGN : g_mpMode == MP_FFA ? T_MP_FFA : T_MP_TEAMS); break;
-        case MR_PLAYERS: label = T_MP_PLAYERS; value = std::to_string(MpPlayers()); break;
+        case MR_MODE: value = Txt(kModeName[g_mpMode]); break;
+        case MR_PLAYERS: value = std::to_string(MpPlayers()); break;
         case MR_SPLIT: {
-            label = T_MP_SPLIT;
             int a[2] = { 0, 0 }, b[2] = { 0, 0 }, na = 0, nb = 0;
             for (int k = 0; k < 4; ++k) {
                 if (MpTeamOf(k) == 0 && na < 2) a[na++] = k + 1;
@@ -3727,60 +3941,79 @@ static void DrawMulti()
                                     "{c}", std::to_string(b[0])), "{d}", std::to_string(b[1]));
             break;
         }
-        case MR_ENEMIES: label = T_MP_ENEMIES; value = Txt(g_mpEnemies ? T_MP_ENEMIES_ON : T_MP_HEROES); break;
-        case MR_LIVES: label = T_MP_LIVES; value = std::to_string(g_mpLives); break;
-        case MR_RULE: label = T_MP_RULE; value = Txt(g_mpTimed ? T_MP_RULE_TIME : T_MP_RULE_LAST); break;
-        case MR_TIME: label = T_MP_TIME; value = Replace(Txt(T_MP_MINUTES), "{n}", std::to_string(g_mpMinutes)); break;
-        case MR_MORE: label = T_MP_MORE; value = MoreText(g_mpMore, MpRecommended(MpPlayers())); break;
-        case MR_ALLIES: label = T_MP_ALLIES; value = g_mpAlly == 0 ? Txt(T_MP_ALLIES_ON) : MoreText(g_mpAlly, -1); break;
+        case MR_ENEMIES: value = Txt(g_mpEnemies ? T_MP_ENEMIES_ON : T_MP_HEROES); break;
+        case MR_LIVES:
+            value = std::to_string(g_mpLives);
+            if (g_mpMode == MP_ONE) value += "  (Sauron " + std::to_string(g_mpLives * (MpPlayers() - 1)) + ")";
+            break;
+        case MR_RULE: value = Txt(g_mpTimed ? T_MP_RULE_TIME : T_MP_RULE_LAST); break;
+        case MR_TIME: value = Replace(Txt(T_MP_MINUTES), "{n}", std::to_string(g_mpMinutes)); break;
+        case MR_MORE: value = MoreText(g_mpMore, MpRecommended(MpPlayers())); break;
+        case MR_ALLIES: value = g_mpAlly == 0 ? Txt(T_MP_ALLIES_ON) : MoreText(g_mpAlly, -1); break;
+        case MR_NIGHT: value = Txt(T_NIGHT_OFF + g_mpNight); break;
         case MR_ROUNDS:
-            label = T_MP_ROUNDS;
             value = g_mpRounds == 1 ? Txt(T_MP_SINGLE) : Replace(Txt(T_MP_BEST), "{n}", std::to_string(g_mpRounds));
             break;
         }
-        if (sel) SelBox(lx + 0.015f, y, lr - 0.015f, rowH);
-        Put(Txt(label), lx + 0.03f, y, vs, sel ? ST_SEL : ST_VALUE, 0, 0.125f);
-        const float ax = lx + 0.165f, ah = 0.03f, aw = ah * 0.48f, nx = ax + aw + 0.008f;
-        const float maxW = lr - 0.03f - aw - 0.008f - nx, nw = (std::min)(TextWidth(ST_VALUE, value, vs), maxW);
-        Arrow(ax, y + 0.006f, ah, false, sel ? ST_SEL : ST_VALUE);
-        Put(value, nx, y, vs, sel ? ST_SEL : ST_VALUE, 0, maxW);
-        Arrow(nx + nw + 0.008f, y + 0.006f, ah, true, sel ? ST_SEL : ST_VALUE);
-        AddHit(ax - 0.012f, y - 0.006f, ax + aw + 0.006f, y + rowH - 0.006f, H_LEFT, id);   // (before the row: found first)
-        AddHit(nx + nw + 0.002f, y - 0.006f, nx + nw + 0.03f, y + rowH - 0.006f, H_RIGHT, id);
-        AddHit(lx, y - 0.006f, lr, y + rowH - 0.006f, H_SELECT, id);
-        y += rowH;
+        return value;
+    };
+    std::vector<std::string> values;
+    float valueS = vs;
+    for (int id : rows) {
+        values.push_back(ruleValue(id));
+        if (id == MR_MODE) continue;   // (the mode at its own size: the longest would make the others small)
+        const float room = lr - 0.03f - aw - 0.008f - nx - (id == MR_NIGHT ? 0.066f : 0.0f);
+        valueS = (std::min)(valueS, MpFitScale(ST_VALUE, { values.back() }, vs, room));
     }
-    // under the rules: the two teams, or where the level is chosen
-    y += 0.03f;
-    if (g_mpMode == MP_TEAMS) {
-        Heading(Txt(T_MP_TEAMS_HEAD), lx + 0.02f, y, lr - 0.02f);
-        for (int t = 0; t < 2; ++t) {
-            std::string names;
-            for (int k = 0; k < 4; ++k)
-                if (MpTeamOf(k) == t) names = names.empty() ? PlaceName(k) : LangText(10, 0, PlaceName(k).c_str(), names.c_str());
-            Put(LangText(9, 0, names.c_str(), LangText(11 + t).c_str()), lx + 0.03f, y + 0.045f + t * 0.05f,
-                g_tableScale * 0.85f, t == 0 ? ST_SEL : ST_MOON, 0, lr - lx - 0.05f);
-        }
-    } else {
-        Put(Txt(g_mpMode == MP_FFA ? T_MP_NOTE_ARENA : T_MP_NOTE_MAP), lx + 0.03f, y, g_tableScale * 0.8f, ST_HELP, 0,
-            lr - lx - 0.05f);
-        if (g_mpMode == MP_CAMPAIGN && g_mpMore >= kMaxFactor)   // the highest factor: Gimli
-            PutGimli();
+    float y = ctop + 0.045f;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const int id = rows[i];
+        const bool sel = g_lineupRow == id;
+        const std::string& value = values[i];
+        const float rh = id == MR_MODE ? ruleH + 0.035f : ruleH;   // (the mode with what it is under it)
+        const float vs1 = id == MR_MODE ? MpFitScale(ST_VALUE, { value }, vs, lr - 0.03f - aw - 0.008f - nx) : valueS;
+        if (id == MR_NIGHT) NightGlow(lx - 0.004f, y - 0.006f, lr - 0.008f, y + rh - 0.014f, g_mpNight);
+        if (sel) SelBox(lx - 0.004f, y - 0.002f, lr - 0.008f, rh - 0.008f);
+        Put(labels[i], lx + 0.015f, y + (vs * 0.9f - labelS) * 0.02f, labelS, sel ? ST_SEL : ST_LABEL, 0, labelCol);
+        const float vy = y - 0.004f + (vs - vs1) * 0.02f;
+        const float maxW = lr - 0.03f - aw - 0.008f - nx - (id == MR_NIGHT ? 0.066f : 0.0f);   // (the pips: lead, two, margin)
+        const float nw = (std::min)(TextWidth(ST_VALUE, value, vs1), maxW);
+        Arrow(ax, vy + 0.006f, ah, false, sel ? ST_SEL : ST_VALUE);
+        Put(value, nx, vy, vs1, sel ? ST_SEL : ST_VALUE, 0, maxW);
+        if (id == MR_MODE)
+            Put(Txt(MpModeOk(g_mpMode) ? T_MP_SUB0 + g_mpMode : T_MP_SUB_NODISC), nx, y + 0.045f, vs * 0.85f, ST_HELP, 0, lr - nx - 0.02f);
+        Arrow(nx + nw + 0.008f, vy + 0.006f, ah, true, sel ? ST_SEL : ST_VALUE);
+        if (id == MR_NIGHT) NightPips(nx + nw + 0.008f + aw + 0.010f, vy + 0.008f, 0.026f, g_mpNight);
+        AddHit(ax - 0.012f, vy - 0.006f, ax + aw + 0.006f, vy + ruleH - 0.01f, H_LEFT, id);   // (before the row: found first)
+        AddHit(nx + nw + 0.002f, vy - 0.006f, nx + nw + 0.03f, vy + ruleH - 0.01f, H_RIGHT, id);
+        AddHit(lx - 0.004f, y - 0.006f, lr - 0.008f, y + rh - 0.008f, H_SELECT, id);
+        y += rh;
     }
-    // who plays
-    Heading(Txt(T_SEC_WHO), rx + 0.02f, top + 0.02f, rr - 0.02f);
-    y = top + 0.075f;
-    const float tagW = g_mpMode == MP_TEAMS ? 0.08f : 0.0f;
-    for (int r = 0; r < g_lineupN; ++r, y += rowH) {
+    // what the nightmare does, under the rules (Gimli's line, at the highest factor, stays under the box: both can show)
+    if (g_mpMode == MP_CAMPAIGN && g_mpNight > 0)
+        Put(NightHelp(g_mpNight), lx + 0.015f, y + 0.01f, g_tableScale * 0.8f, ST_SEL, 0, lr - lx - 0.03f);
+    // who plays, with each one's side under the name
+    Heading(Txt(T_SEC_WHO), rx + 0.01f, ctop, rr - 0.01f);
+    y = ctop + 0.045f;
+    for (int r = 0; r < g_lineupN; ++r, y += whoH) {
         const bool sel = g_lineupRow == r;
-        if (sel) SelBox(rx + 0.015f, y, rr - 0.015f, rowH);
-        DrawPlace(r, rx + 0.03f, y, rowH, rr - 0.02f - tagW, sel, std::to_string(r + 1), g_lineup[r], 0.035f);
-        if (tagW > 0.0f)
-            Put(Txt(MpTeamOf(r) == 0 ? T_MP_SUN : T_MP_MOON), rr - 0.03f, y + 0.006f, g_tableScale * 0.8f,
-                MpTeamOf(r) == 0 ? ST_SEL : ST_MOON, 1, tagW);
+        if (sel) SelBox(rx + 0.004f, y - 0.004f, rr, whoH - 0.01f);
+        const float labelW = 0.03f;
+        DrawPlace(r, rx + 0.015f, y, 0.06f, rr - 0.01f, sel, std::to_string(r + 1), g_lineup[r], labelW);
+        std::string side;
+        int style = ST_SEL;
+        if (g_mpMode == MP_TEAMS) { side = Txt(MpTeamOf(r) == 0 ? T_MP_SUN : T_MP_MOON); style = MpTeamOf(r) == 0 ? ST_SEL : ST_MOON; }
+        else if (g_mpMode == MP_ONE) { side = r == 0 ? std::string("Sauron") : LangText(29); style = r == 0 ? ST_MOON : ST_SEL; }
+        const float sx = rx + 0.015f + labelW + 0.033f + 0.0144f + 0.008f;   // (under the name: DrawPlace's nx)
+        if (!side.empty()) Put(side, sx, y + 0.046f, vs * 0.85f, style, 0, rr - sx - 0.01f);
     }
-    // Start and Back, side by side under the boxes
-    const float bs = ts * 1.1f, gap = 0.12f, by = bottom + 0.035f;
+    // one line about the mode under the boxes
+    const float ny = bottom + 0.014f;
+    if (g_mpMode == MP_CAMPAIGN && g_mpMore >= kMaxFactor) PutGimli(ny);   // the highest factor: Gimli
+    else Put(Txt(g_mpMode == MP_ONE ? T_MP_NOTE_ONE : g_mpMode == MP_CAMPAIGN ? T_MP_NOTE_MAP : T_MP_NOTE_ARENA), 0.5f, ny,
+             g_tableScale * 0.8f, g_mpMode == MP_ONE ? ST_SEL : ST_HELP, 2, 0.9f);
+    // Start and Back, side by side
+    const float bs = ts * 1.1f, gap = 0.12f, by = 0.80f, rowH = 0.06f;
     const float w0 = TextWidth(ST_SEL, Txt(T_WHO_START), bs), w1 = TextWidth(ST_VALUE, Txt(T_BACK), bs);
     const float x0 = 0.5f - (w0 + gap + w1) * 0.5f, x1 = x0 + w0 + gap;
     for (int e = 0; e < 2; ++e) {
@@ -3814,7 +4047,7 @@ static std::string MoreText(int tenths, int recommended)
 static void DrawLineup()
 {
     if (g_multi) { DrawMulti(); return; }
-    const float s = g_scale, ts = s * 0.85f, x0 = 0.10f, ex = 0.125f, rowH = 0.06f, right = 0.575f;
+    const float s = g_scale, ts = s * 0.85f, x0 = 0.07f, ex = 0.095f, rowH = 0.06f, right = 0.545f;   // (clear of the panel)
     Put(Txt(T_WHO_TITLE), x0, 0.09f, s * 1.2f, ST_TITLE);   // (Txt also loads g_playerLabel)
     for (int r = 0; r < g_lineupN; ++r) {
         const float y = 0.205f + r * rowH;
@@ -3823,23 +4056,31 @@ static void DrawLineup()
     }
     float y0 = 0.205f + g_lineupN * rowH + 0.04f;
     if (SingleOptions()) {   // a Single game's two choices
-        for (int id : { (int)MR_MORE, (int)MR_ALLIES }) {
+        for (int id : { (int)MR_MORE, (int)MR_ALLIES, (int)MR_NIGHT }) {
             const bool sel = g_lineupRow == id;
             // (no "(recommended)" here: alone it is "As in the game", and the two words don't fit after it)
-            const std::string value = id == MR_MORE ? MoreText(g_spMore, -1)
+            const std::string value = id == MR_MORE ? MoreText(g_spMore, -1) : id == MR_NIGHT ? Txt(T_NIGHT_OFF + g_spNight)
                                                     : g_spAlly == 0 ? Txt(T_MP_ALLIES_ON) : MoreText(g_spAlly, -1);
+            if (id == MR_NIGHT) NightGlow(x0, y0 - 0.004f, right, y0 + rowH - 0.01f, g_spNight);
             if (sel) SelBox(x0, y0, right, rowH);
-            Put(Txt(id == MR_MORE ? T_MP_MORE : T_MP_ALLIES), ex, y0, ts, sel ? ST_SEL : ST_VALUE, 0, 0.215f);
-            const float ah = 0.03f, aw = ah * 0.48f, ax = ex + 0.222f + 0.033f, nx = ax + aw + 0.008f;
-            const float maxW = right - 0.012f - aw - 0.008f - nx, nw = (std::min)(TextWidth(ST_VALUE, value, ts), maxW);
+            Put(Txt(id == MR_MORE ? T_MP_MORE : id == MR_NIGHT ? T_NIGHT : T_MP_ALLIES), ex, y0, ts, sel ? ST_SEL : ST_VALUE, 0, 0.198f);
+            const float ah = 0.03f, aw = ah * 0.48f, ax = ex + 0.200f + 0.012f, nx = ax + aw + 0.008f;
+            const float pipsW = id == MR_NIGHT ? 0.066f : 0.0f;   // (the lead, the two pips and a margin)
+            const float maxW = right - 0.012f - aw - 0.008f - nx - pipsW, fullW = TextWidth(ST_VALUE, value, ts);
+            const float vts = fullW > maxW && fullW > 0.0f ? (std::max)(ts * maxW / fullW, ts * 0.7f) : ts;   // (smaller, not cut)
+            const float nw = (std::min)(TextWidth(ST_VALUE, value, vts), maxW);
             Arrow(ax, y0 + 0.006f, ah, false, sel ? ST_SEL : ST_VALUE);
-            Put(value, nx, y0, ts, sel ? ST_SEL : ST_VALUE, 0, maxW);
+            Put(value, nx, y0 + (ts - vts) * 0.02f, vts, sel ? ST_SEL : ST_VALUE, 0, maxW);
             Arrow(nx + nw + 0.008f, y0 + 0.006f, ah, true, sel ? ST_SEL : ST_VALUE);
+            if (id == MR_NIGHT) NightPips(nx + nw + 0.008f + aw + 0.010f, y0 + 0.008f, 0.026f, g_spNight);
             AddHit(ax - 0.012f, y0 - 0.006f, ax + aw + 0.006f, y0 + rowH - 0.006f, H_LEFT, id);
             AddHit(nx + nw + 0.002f, y0 - 0.006f, nx + nw + 0.03f, y0 + rowH - 0.006f, H_RIGHT, id);
             AddHit(x0 - 0.02f, y0 - 0.006f, right, y0 + rowH - 0.006f, H_SELECT, id);
             y0 += rowH;
         }
+        if (g_spNight > 0)   // what the nightmare does
+            Put(NightHelp(g_spNight), ex, y0 + 0.004f, g_tableScale * 0.8f, ST_SEL, 0, right - ex);
+        if (g_spNight > 0) y0 += 0.045f;
         if (g_spMore >= kMaxFactor) {   // the highest factor: Gimli
             PutGimli();
         }
@@ -3901,7 +4142,7 @@ static const std::string& HeroName(int h) { return Txt(T_HERO0 + h); }
 static std::string FavouriteHero(const Vals& v)
 {
     int best = -1, n = 0;   // levels and versus games with each hero
-    for (int h = 0; h < 9; ++h) {
+    for (int h = 0; h < kHeroes; ++h) {
         const int x = Get(v, HeroKey(h, "")) + Get(v, HeroKey(h, "Pvp"));
         if (x > n) { n = x; best = h; }
     }
@@ -3968,7 +4209,7 @@ static int FoeKills(const Vals& v, int row)
 static int FavouriteHeroIndex(const Vals& v)
 {
     int best = -1, n = 0;
-    for (int h = 0; h < 9; ++h) {
+    for (int h = 0; h < kHeroes; ++h) {
         const int x = Get(v, HeroKey(h, "")) + Get(v, HeroKey(h, "Pvp"));
         if (x > n) { n = x; best = h; }
     }
@@ -4234,10 +4475,10 @@ static void DrawCard()
         { T_CARD_BURNED, StatValue(v, S_BURNED) }, { S_DEATHS, StatValue(v, S_DEATHS) } };
     for (int i = 0; i < 6; ++i)
         Box(lx + (i % 2) * (bw + 0.01f), 0.43f + (i / 2) * (bh + 0.01f), bw, bh, Txt(boxes[i].first), boxes[i].second, s);
-    // the nine heroes, with the levels played
+    // the eleven heroes, with the levels played
     Put(Txt(T_CARD_HEROES), lx, 0.685f, s * 0.85f, ST_HEAD, 0, lw);
-    const float hh = 0.06f, hw = hh * k, hg = (lw - 9 * hw) / 8.0f;
-    for (int h = 0; h < 9; ++h) {
+    const float hh = 0.06f, hw = hh * k, hg = (lw - kHeroes * hw) / (kHeroes - 1.0f);
+    for (int h = 0; h < kHeroes; ++h) {
         const int levels = Get(v, HeroKey(h, "")), any = levels + Get(v, HeroKey(h, "Pvp"));
         const float x = lx + h * (hw + hg);
         char key[8];
@@ -4330,7 +4571,7 @@ static void DrawDetail()
     for (size_t c = 0; c < cols.size() && c < 6; ++c)
         Put(cols[c], colsL + (c + 1) * colW - 0.01f, 0.18f, s, ST_HEAD, 1, colW - 0.012f);
     int row = 0;
-    for (int h = 0; h < 9; ++h) {
+    for (int h = 0; h < kHeroes; ++h) {
         const int levels = Get(t.v, HeroKey(h, ""));
         if (!levels && !Get(t.v, HeroKey(h, "Pvp"))) continue;   // a hero used only in versus games: kills still count
         const float y = 0.26f + row * 0.06f;
@@ -4459,11 +4700,12 @@ static void DrawLast()
         if (gold) ColorRect(0.035f, y - 0.006f, 0.041f, y + rowH - 0.006f, 1.0f, kGold[0], kGold[1], kGold[2]);
         if (void* icon = HeroIcon(r.hero)) DrawIcon(icon, x0, y, x0 + ih * k, y + ih);
         Put(r.name, nx, y + 0.004f, s * 1.1f, gold ? ST_SEL : ST_VALUE, 0, nw);
-        std::string under = r.hero >= 0 && r.hero <= 8 ? HeroName(r.hero) : std::string("?");
+        std::string under = r.hero >= 0 && r.hero < kHeroes ? HeroName(r.hero) : std::string("?");
         Put(under, nx, y + 0.042f, s * 0.75f, ST_LABEL, 0, nw);
-        if (rich && (r.team == 0 || r.team == 1)) {   // the team, after the hero: "Aragorn  Sun"
+        if (rich && r.team >= 0 && r.team <= 2) {   // the team, after the hero: "Aragorn  Sun" (one against all: "Fellowship")
             const float hx = nx + (std::min)(TextWidth(ST_LABEL, under, s * 0.75f), nw * 0.6f) + 0.02f;
-            Put(Txt(r.team == 0 ? T_MP_SUN : T_MP_MOON), hx, y + 0.042f, s * 0.75f, r.team == 0 ? ST_SEL : ST_MOON, 0, nw * 0.3f);
+            Put(r.team == 2 ? LangText(29) : Txt(r.team == 0 ? T_MP_SUN : T_MP_MOON), hx, y + 0.042f, s * 0.75f,
+                r.team == 1 ? ST_MOON : ST_SEL, 0, nw * 0.3f);
         }
         const int vals[3] = { r.k, pvp ? r.d : r.a, pvp ? r.rounds : r.d };
         for (int c = 0; c < nc; ++c) {

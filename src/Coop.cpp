@@ -41,6 +41,8 @@ static uint32_t g_models[16];            // replaces 0x99CE40 (2 slots, the game
 static uint8_t  g_inputSlot[4] = { 0, 1, 2, 3 };   // replaces the byte table at 0x561830
 static int      g_hero[4] = { -1, -1, -1, -1 };    // heroes of the extra players (slot 2 = third, 3 = fourth) in this game
 volatile int g_spawningP3;               // 0 none; 1 third, 2 fourth player: 0x47EF80 answers g_hero[value + 1]
+volatile int g_spawningP2;               // 1 while player 2 is created (0x492AC0(2)): its index 1 even with player 1's hero
+static bool  g_sameHero;                 // the index of two players of one hero (SameTypeStub) is in
 
 static const char* const kHeroNames[9] = { "Aragorn", "Legolas", "Gimli", "Gandalf", "Sam", "Frodo", "Pippin", "Merry", "Faramir" };
 
@@ -62,6 +64,7 @@ static int PickHero(int slot)
     auto free = [&](int h) { for (int u : used) if (u == h) return false; return true; };
     const int chosen = CharSelChoice(slot);   // chosen in the hero selection screen
     if (chosen >= 0 && free(chosen)) return chosen;
+    if (chosen >= 0 && EowynSharesOk(slot + 1)) return chosen;   // two of one hero (Faramir and Éowyn, a hero and a look)
     if (chosen >= 0) Log("co-op: the hero chosen by player %d (%d) is already in the game, picking one automatically", slot + 1, chosen);
     if (slot == 2 && g_cfg.hero3 >= 0 && free(g_cfg.hero3)) return g_cfg.hero3;
     static const int order[] = { 2, 1, 0, 3 };
@@ -79,7 +82,33 @@ void HudNewLevel();                            // Hud.cpp
 static int __cdecl Hero2()
 {
     const int sp = g_spawningP3;
+    HeroesAsked(sp == 1 || sp == 2 ? sp + 2 : 2);   // (Heroes.cpp: whose records the next ones are)
     return sp == 1 || sp == 2 ? g_hero[sp + 1] : ReadHero(kHeroP2);
+}
+
+bool CoopSameHeroReady() { return g_sameHero; }
+
+// --- two players of one hero (Faramir and Éowyn): 0x442ED0 gives index 0 to a character of player 1's hero's type
+// (0x536F04[hero] == +0x78). Replaces "jne 0x442F25; mov [esi+690h],ebx (0); jmp 0x442F2F" at 0x442F1B: 0 only for
+// player 1's own creation; while player 2 (g_spawningP2) or an extra player (g_spawningP3) is created, its index
+static NAKED void SameTypeStub()
+{
+    ASM_BEGIN
+    ASM(jne  SameTypeStub_other)
+    ASM(cmp  dword ptr [g_spawningP2], 0)
+    ASM(jne  SameTypeStub_other)
+    ASM(cmp  dword ptr [g_spawningP3], 0)
+    ASM(jne  SameTypeStub_other)
+    ASM(mov  dword ptr [esi + 0x690], ebx)
+    ASM(ret)
+ASM(SameTypeStub_other:)
+    ASM(push eax)
+    ASM(mov  eax, dword ptr [g_spawningP3])
+    ASM(inc  eax)
+    ASM(mov  dword ptr [esi + 0x690], eax)
+    ASM(pop  eax)
+    ASM(ret)
+    ASM_END
 }
 
 // --- character index in 0x442ED0: replaces "mov dword [esi+690h], 1" ---
@@ -161,12 +190,17 @@ static uint32_t __cdecl OtherForDeath(uint32_t c)
 // extra players always got the table's package: Aragorn as third or fourth player at the Black Gate stayed in the rest
 // pose (arms open, once in mid-air) after the opening scene, while as player 1 or 2 he was fine. Returns the name
 // without the final 'w' ("Char_ArC.sc"), like the game's functions, or the table's one outside those cases.
+// With [General] SpecialSkins=1 (Support.cpp, which changes the game's two functions the same way) the variant is
+// taken in every level from 0 to 0x11.
+extern bool g_specialSkins;
+
 static const char* PackageOf(int hero, bool follower)
 {
     const int level = *(const int*)kLevel;
-    if (level == 5 && hero == 0) return (const char*)(follower ? 0x539B04 : 0x539AE0);    // Foll_ArC / Char_ArC
-    if (level == 12 && hero == 4) return (const char*)(follower ? 0x539AF8 : 0x539AD4);   // Foll_SaC / Char_SaC
-    if (level == 12 && hero == 5) return (const char*)(follower ? 0x539B2C : 0x539B20);   // Foll_FrD / Char_FrD
+    const bool any = g_specialSkins && level > -1 && level < 0x12;
+    if ((any || level == 5) && hero == 0) return (const char*)(follower ? 0x539B04 : 0x539AE0);    // Foll_ArC / Char_ArC
+    if ((any || level == 12) && hero == 4) return (const char*)(follower ? 0x539AF8 : 0x539AD4);   // Foll_SaC / Char_SaC
+    if ((any || level == 12) && hero == 5) return (const char*)(follower ? 0x539B2C : 0x539B20);   // Foll_FrD / Char_FrD
     return ((const char* const*)(follower ? kFollNames : kCharNames))[hero];
 }
 
@@ -251,6 +285,7 @@ static int __cdecl LoadPackages(PackageList* list)
         strcpy_s(g_levelFile, code);
         PlayersLevelStart(code);
     }
+    EowynPackages(list->count, list->path);   // Eowyn.cpp: Faramir's files, the menus' and the shared one, made with her
     return ((int(__cdecl*)(PackageList*))kLoadPackages)(list);
 }
 
@@ -346,10 +381,12 @@ static void __cdecl EndSpawn(int k)
 static NAKED void SpawnP2Stub()
 {
     ASM_BEGIN
+    ASM(mov  dword ptr [g_spawningP2], 1)
     ASM(push dword ptr [esp + 4])
     ASM(mov  eax, 0x492AC0)            // kSpawnPlayer
     ASM(call eax)
     ASM(add  esp, 4)
+    ASM(mov  dword ptr [g_spawningP2], 0)
     ASM(push 1)
     ASM(call BeginSpawn)
     ASM(add  esp, 4)
@@ -471,9 +508,11 @@ static bool g_camera = true;   // [Coop] Camera: 0 = the game's own framing of p
 
 static void __cdecl AdjustCameraFocus() ASM_NAME(AdjustCameraFocus);
 
+static bool g_pairOnly ASM_NAME(g_pairOnly);   // a camera change tested with players 1 and 2 only (CameraSwitchBefore)
+
 static void __cdecl AdjustCameraFocus()
 {
-    if (!g_players[2] || !g_camera) return;
+    if (!g_players[2] || !g_camera || g_pairOnly) return;
     FollowLevelTeleports();
     RecallStragglers();
     KeepLastPositions();
@@ -544,6 +583,173 @@ static NAKED void FramePairStub()
     ASM(call AdjustCameraFocus)
     ASM(popad)
     ASM(push 0x46F530)                 // kFramePair
+    ASM(ret)
+    ASM_END
+}
+
+// --- a camera change the level asks for, with four players --------------------------------
+// The level does not change camera at once: its script (camera event 0x12, case 0x12 of 0x470FB0) writes the camera
+// it wants in 0x562160, and every frame 0x4736E0 tries the change. In co-op (0x43E690) it first calls 0x4734E0, which
+// runs the new camera on a copy (0x46FB10, the pair of points to frame, then the camera's own placing) and says whether
+// the pair fits; if not, the change waits for the next frame, with no limit. With our framing of the whole group the
+// pair is the two players farthest apart: one of them far away (a player knocked down who got up somewhere else, one
+// standing still in a corner) and the change never came. The Palantir of Sauron with four players (SteamOS,
+// 11/11/2026, and PC tests of 16/11/2026): at every wave the level puts the low camera 1391 on the place where it
+// gathers the heroes and asks for camera 1409 after 3 s; with the change refused the camera stayed down among the
+// characters, once for 32 s, in the evening of 11/11 until the end of the level. Here: a change refused for 1.5 s is
+// tested with players 1 and 2 only, as in the game with two players; once made, the camera frames everybody again.
+static const uintptr_t kTryCamera = 0x4734E0;   // eax = camera, (time, out) -> al = the change can be made
+static int   g_pendingSeen = -1;
+static DWORD g_pendingSince, g_pendingLast;
+static float g_savedPair[2][4];
+static bool  g_switchFix = true;   // [Coop] CameraSwitchFix=0: the game's own tests with the whole group (to compare)
+
+static void __cdecl CameraSwitchBefore() ASM_NAME(CameraSwitchBefore);
+static void __cdecl CameraSwitchBefore()
+{
+    g_pairOnly = false;
+    if (!g_players[2] || !g_camera || !g_switchFix) return;
+    const int want = *(const int*)0x562160;
+    const DWORD now = GetTickCount();
+    if (want != g_pendingSeen || now - g_pendingLast > 500) { g_pendingSeen = want; g_pendingSince = now; }
+    g_pendingLast = now;
+    if (now - g_pendingSince < 1500) return;
+    g_pairOnly = true;
+    memcpy(g_savedPair[0], (const void*)0x5A5BA0, 16);
+    memcpy(g_savedPair[1], (const void*)0x5A5B90, 16);
+}
+
+static uint32_t __cdecl CameraSwitchAfter(uint32_t result) ASM_NAME(CameraSwitchAfter);
+static uint32_t __cdecl CameraSwitchAfter(uint32_t result)
+{
+    if (!g_pairOnly) return result;
+    g_pairOnly = false;
+    memcpy((void*)0x5A5BA0, g_savedPair[0], 16);
+    memcpy((void*)0x5A5B90, g_savedPair[1], 16);
+    static int told;
+    if (told < 40) {
+        static int lastTold = -1;
+        if ((result & 0xFF) || lastTold != g_pendingSeen) {
+            ++told; lastTold = g_pendingSeen;
+            Log("co-op: the change to camera %d, refused for %u ms with the whole group, %s with players 1 and 2", g_pendingSeen,
+                GetTickCount() - g_pendingSince, (result & 0xFF) ? "made" : "refused also");
+        }
+    }
+    return result;
+}
+
+// replaces "call 0x4734E0" at 0x473715 (eax = camera, two arguments on the stack)
+static NAKED void TryCameraStub()
+{
+    ASM_BEGIN
+    ASM(push eax)
+    ASM(call CameraSwitchBefore)
+    ASM(pop  eax)
+    ASM(push dword ptr [esp + 8])
+    ASM(push dword ptr [esp + 8])
+    ASM(mov  ecx, 0x4734E0)            // kTryCamera
+    ASM(call ecx)
+    ASM(add  esp, 8)
+    ASM(push eax)
+    ASM(call CameraSwitchAfter)
+    ASM(add  esp, 4)
+    ASM(ret)
+    ASM_END
+}
+
+// The same with the camera already in place: every frame in co-op 0x473F20 checks that the pair of points is inside the
+// frame of the camera (0x472B00, 0x46FF20, 0x472B50); if not, 0x472BC0 takes the camera back towards its last good place
+// (0x5A5B50 eye, 0x5A5B40 target). With the whole group the pair often does not fit a camera on rails of the Palantir
+// (camera 1409): the last good place stayed the one of the low camera 1391 and the camera did not move again until the
+// end of the level (PC test of 16/11/2026, 17:31, with the change above already made). Here: when the whole group does
+// not fit, that check (and the way back) uses players 1 and 2, as with two players; the camera keeps following, and
+// whoever is left outside the frame is brought back by the recalls below.
+static float g_groupPair[2][4];
+static bool  g_fitSwapped;
+
+static NAKED bool __cdecl FitTest(uint8_t*)
+{
+    ASM_BEGIN
+    ASM(push esi)
+    ASM(push ebx)
+    ASM(push edi)
+    ASM(mov  esi, dword ptr [esp + 16])
+    ASM(mov  edi, esi)
+    ASM(mov  eax, esi)
+    ASM(mov  ecx, 0x472B00)
+    ASM(call ecx)
+    ASM(test al, al)
+    ASM(jz   FitTest_no)
+    ASM(mov  eax, esi)
+    ASM(mov  ecx, 0x46FF20)
+    ASM(call ecx)
+    ASM(test al, al)
+    ASM(jz   FitTest_no)
+    ASM(push dword ptr [esi + 0x34])
+    ASM(push esi)
+    ASM(lea  ebx, [esi + 0x10])
+    ASM(mov  eax, ebx)
+    ASM(mov  ecx, esi)
+    ASM(mov  edx, 0x472B50)
+    ASM(call edx)
+    ASM(add  esp, 8)
+    ASM(jmp  FitTest_done)
+ASM(FitTest_no:)
+    ASM(xor  eax, eax)
+ASM(FitTest_done:)
+    ASM(pop  edi)
+    ASM(pop  ebx)
+    ASM(pop  esi)
+    ASM(ret)
+    ASM_END
+}
+
+static void __cdecl FitBefore(uint8_t* cam) ASM_NAME(FitBefore);
+static void __cdecl FitBefore(uint8_t* cam)
+{
+    g_fitSwapped = false;
+    if (!g_players[2] || !g_camera || !g_switchFix || !g_players[0] || !g_players[1]) return;
+    const uint8_t* p1 = (const uint8_t*)g_players[0];
+    if (Locked(p1)) return;   // a scene: the game's own pair already
+    if (FitTest(cam) & 1) return;
+    memcpy(g_groupPair[0], (const void*)0x5A5BA0, 16);
+    memcpy(g_groupPair[1], (const void*)0x5A5B90, 16);
+    ((void(__cdecl*)(const void*, float*))kFocusPoint)((const void*)g_players[0], (float*)0x5A5BA0);
+    ((void(__cdecl*)(const void*, float*))kFocusPoint)((const void*)g_players[1], (float*)0x5A5B90);
+    g_fitSwapped = true;
+    static DWORD since, last; static int told;
+    const DWORD now = GetTickCount();
+    if (now - last > 1000) since = now;
+    last = now;
+    if (since == now && told < 60) {
+        ++told;
+        Log("co-op: the whole group does not fit camera %d: the frame checked on players 1 and 2", *(const int*)(cam + 0x80));
+    }
+}
+
+static void __cdecl FitAfter() ASM_NAME(FitAfter);
+static void __cdecl FitAfter()
+{
+    if (!g_fitSwapped) return;
+    g_fitSwapped = false;
+    memcpy((void*)0x5A5BA0, g_groupPair[0], 16);
+    memcpy((void*)0x5A5B90, g_groupPair[1], 16);
+}
+
+// replaces "call 0x473F20" at 0x47513C (eax = camera)
+static NAKED void FitCheckStub()
+{
+    ASM_BEGIN
+    ASM(pushad)
+    ASM(push eax)
+    ASM(call FitBefore)
+    ASM(add  esp, 4)
+    ASM(popad)
+    ASM(mov  ecx, 0x473F20)
+    ASM(call ecx)
+    ASM(pushad)
+    ASM(call FitAfter)
+    ASM(popad)
     ASM(ret)
     ASM_END
 }
@@ -710,6 +916,9 @@ static void RecallStragglers()
 // frames all four, held Aragorn and Legolas at its edge, unable to move. (A test with it on had gone wrong too, but there
 // the story's Dernhelm had been doubled by the more allies, now fixed in Spawners.cpp.) [Coop] FollowTeleports=0 turns it off.
 static bool  g_followTeleports;
+static DWORD g_levelMoveAt;   // the last time the level moved players 1 and 2 (for the tests: CoopLastLevelMove)
+static int   g_levelMoves;
+int CoopLastLevelMove(DWORD* at) { if (at) *at = g_levelMoveAt; return g_levelMoves; }
 static float g_lastPos[2][3];
 static bool  g_lastValid[2];
 static DWORD g_jumpAt[2];
@@ -739,6 +948,7 @@ static void FollowLevelTeleports()
             ++moved;
         }
         Log("co-op: players 1 and 2 moved by the level, %d of the others brought along", moved);
+        g_levelMoveAt = now | 1; ++g_levelMoves;
     }
 }
 
@@ -960,6 +1170,12 @@ bool CoopInstall()
     ok &= Patch(0x442F25, index, call, sizeof call);
     // hero of player 2 (answers the extra player's hero while it is being created)
     ok &= PatchJmp(0x47EF80, hero2, sizeof hero2, (const void*)&Hero2);
+    // two players of one hero (Faramir and Éowyn): player 2's index
+    static const uint8_t same[] = { 0x75, 0x08, 0x89, 0x9E, 0x90, 0x06, 0x00, 0x00, 0xEB, 0x0A };
+    uint8_t sameNew[10] = { 0xE8, 0, 0, 0, 0, 0xEB, 0x0D, 0x90, 0x90, 0x90 };   // call; jmp 0x442F2F
+    *(int32_t*)(sameNew + 1) = (int32_t)((uintptr_t)&SameTypeStub - (0x442F1B + 5));
+    g_sameHero = Patch(0x442F1B, same, sameNew, sizeof sameNew);
+    if (!g_sameHero) Log("co-op: two players of one hero (Faramir and Eowyn) not possible: 0x442F1B not as expected");
     // creation of the extra players at player 2's start, and package loading
     ok &= PatchCall(0x492B87, kSpawnPlayer, (const void*)&SpawnP2Stub);
     // shared lives: one more per extra player; at death look for a living teammate among the four
@@ -991,6 +1207,10 @@ bool CoopInstall()
     g_followTeleports = IniInt("Coop", "FollowTeleports", 1) != 0;
     if (!g_camera) Log("co-op: camera frames only players 1 and 2 ([Coop] Camera=0)");
     ok &= PatchCall(0x46FBBA, kFramePair, (const void*)&FramePairStub);
+    g_switchFix = IniInt("Coop", "CameraSwitchFix", 1) != 0;
+    if (!g_switchFix) Log("co-op: camera changes tested with the whole group only ([Coop] CameraSwitchFix=0)");
+    ok &= PatchCall(0x473715, kTryCamera, (const void*)&TryCameraStub);
+    ok &= PatchCall(0x47513C, 0x473F20, (const void*)&FitCheckStub);
     // bring back whoever is stuck outside the camera frame
     ok &= PatchCall(0x441454, kViewEdge, (const void*)&ViewEdge);
     // controls of players 3 and 4 (keyboard if no pad)

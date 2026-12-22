@@ -27,7 +27,7 @@ usable with a controller. The mod alone is still there for Athelas (see *Install
 **Download:** [GitHub Releases](https://github.com/brig-dev/ROTKPlus/releases) or
 [ModDB](https://www.moddb.com/mods/rotkplus/downloads) (same files). Mod page: <https://www.moddb.com/mods/rotkplus>. What changed: [CHANGELOG.md](CHANGELOG.md)
 
-> **Status:** version 1.5.1. Tested on Windows 11 with the ROTKPlus launcher and with Athelas 1.5 to 1.8.2, the Italian
+> **Status:** version 1.5.2. Tested on Windows 11 with the ROTKPlus launcher and with Athelas 1.5 to 1.8.2, the Italian
 > edition of the game, up to four controllers, keyboard and mouse: the campaign with four players and more enemies up to
 > x7 (Minas Tirith, Pelennor Fields), the Versus modes with two and four players. On SteamOS (Proton): the Versus mode
 > with three players (1.0.0), the whole campaign with Athelas 1.7.x (1.2.0), the 1.4 pages and `FastText=2` with Athelas
@@ -37,9 +37,8 @@ usable with a controller. The mod alone is still there for Athelas (see *Install
 
 ## ROTKPlus and Athelas
 
-ROTKPlus exists thanks to [Athelas and ROTK Fix](https://github.com/Shagg88/Athelas) by **Shagg** (MIT licence; while
-that page is down, Athelas is at [SourceForge](https://sourceforge.net/projects/athelas/)), which make the game run on
-modern PCs. The ROTKPlus launcher is Athelas' launcher made for this one game: the ROTKPlus settings in place of the Mods
+ROTKPlus exists thanks to [Athelas and ROTK Fix](https://gitlab.com/shagg88/athelas) by **Shagg** (MIT
+licence), which make the game run on modern PCs. The ROTKPlus launcher is Athelas' launcher made for this one game: the ROTKPlus settings in place of the Mods
 tab, nothing of the other games, and the pages of ROTKPlus (Fellowship, History, screenshots). It exists because
 ROTKPlus needed a launcher for The Return of the King only, with four players; it does not replace Athelas, which
 also runs The Two Towers, The Fellowship of the Ring and The Third Age. If you use Athelas, keep using it: ROTKPlus is
@@ -54,6 +53,19 @@ also a mod of Athelas (from Athelas 1.8.1), and the mod alone is in every releas
   (soldiers, shields, archers) come out of their spawners more times and the level scripts count them as their own, so
   the waves end as before; captains, trolls, mumakil, spiders, bosses and story characters stay as they are. At the
   Top of the Wall the level is lost when too many orcs are on the wall: a high factor gets there soon.
+- **Nightmare**, a harder campaign for one to four players, chosen on the Multiplayer page and on *Who is playing?*:
+  Brutal or Infernal. Their blows hurt twice as much (through ROTK Fix's filter of the hits) and the enemies are far
+  more eager: hardly any wait between two attacks, going for the players instead of the allies from farther away, and
+  more of them on a player at once; Infernal most of all.
+- **More heroes and looks.** On the character select up and down change the hero's look: King Elessar, Sam and Frodo
+  as at Mount Doom, Merry with and without his helm, Faramir as a soldier of Gondor (`[General] Costumes`, on by
+  default). **Éowyn** can play in Faramir's place or as a tenth hero with a place of her own (`[General] Eowyn`), her
+  files made at the first start from the player's own Pelennor Fields. With the player's own disc of The Two Towers
+  (Xbox, `[General] TwoTowersDisc`) come **Sauron**, an eleventh hero with the Witch-king, the Mouth of Sauron and a
+  Ringwraith as his other looks, and looks made from that game's characters: Gandalf the Grey, Saruman, Isildur,
+  Elrond and Boromir. Each player takes a place and a look, so Legolas and Elrond, or Faramir and Éowyn, can play
+  together. The heroes past the ninth keep records of their own. Nothing of either game is in ROTKPlus: everything is
+  made on the player's PC from the player's own copies.
 - Main menu: **Multiplayer**, with a page where the mode (campaign, everybody against everybody, teams), the number of
   players, the enemies, the lives, the teams and who plays are chosen together (see *Using it*).
 - Third and fourth player in the same level: they pick their hero after players 1 and 2 in the selection screen, are
@@ -84,6 +96,8 @@ also a mod of Athelas (from Athelas 1.8.1), and the mod alone is in every releas
   knock-downs and falls). At the Black Gate with the heroes only, its boss still plays its opening scene (Frodo's
   mithril) and then leaves before the fight. A **parry** stops speed attacks, plain arrows and spears, but not a fierce
   attack (Triangle), the last move of a combo (Orc Slayer's glowing blow) or a fully drawn shot.
+  **Sauron against all** (3 or 4 players): player 1 is Sauron or one of his servants and fights alone against the
+  Fellowship, with as many lives as the others put together and harder blows.
   A sound of the level when a player hits another one and a music at the start can be set in the ini (see
   `[PvP] Cheer_<level>`, *experimental*).
 - Progress of the extra players (levels, experience, purchases) shows up in the save game under the first player's
@@ -105,7 +119,7 @@ also a mod of Athelas (from Athelas 1.8.1), and the mod alone is in every releas
 
 - The game, in the version that Athelas calls "Game v1.0" (`rotk.exe` of 1,703,936 bytes). Other
   executables are detected and ROTKPlus does nothing.
-- The ROTKPlus launcher (in the package), or [Athelas](https://github.com/Shagg88/Athelas) 1.5 to 1.8.2 with ROTK Fix
+- The ROTKPlus launcher (in the package), or [Athelas](https://gitlab.com/shagg88/athelas) 1.5 to 1.8.2 with ROTK Fix
   set up for the game. Either one provides `SDL3.dll`, the controller layer and the graphics fix.
 - One controller per player (Xbox-style, PlayStation, anything SDL3 supports). Without a controller an extra player
   stands still (or, with `KeyboardFallback=1`, moves with player 1's keys).
@@ -115,7 +129,7 @@ also a mod of Athelas (from Athelas 1.8.1), and the mod alone is in every releas
 Every release has two files, on [GitHub Releases](https://github.com/brig-dev/ROTKPlus/releases) and on
 [ModDB](https://www.moddb.com/mods/rotkplus/downloads).
 
-**`ROTKPlus-Pack-1.5.1.zip`, everything in one (recommended):**
+**`ROTKPlus-Pack-1.5.2.zip`, everything in one (recommended):**
 
 1. Install the game (version 1.0) in a folder of its own, for example `C:\Games\ROTK`.
 2. Unzip the package in another folder, for example `C:\Games\ROTKPlus` (never inside the game's folder).
@@ -128,7 +142,7 @@ Every release has two files, on [GitHub Releases](https://github.com/brig-dev/RO
 Steam Deck and SteamOS: add `ROTKPlus.exe` to Steam as a non-Steam game, with a recent Proton; the package's `steam`
 folder has pictures for the library and how to set them.
 
-**`ROTKPlus-1.5.1-mod.zip`, the mod alone, for Athelas:** copy `ROTKPlus.dll` and `ROTKPlus.ini` from its `athelas_mod`
+**`ROTKPlus-1.5.2-mod.zip`, the mod alone, for Athelas:** copy `ROTKPlus.dll` and `ROTKPlus.ini` from its `athelas_mod`
 folder into `ROTKFix\mods\` in the game folder and turn ROTKPlus on in Athelas' Mods tab.
 
 **The classic way** (`DivxMediaLib.dll`, in the same mod zip, for any setup with ROTK Fix):
@@ -168,11 +182,13 @@ it; [TESTING.md](TESTING.md) explains how to download and run it.
 
 ## Using it
 
-In the main menu choose **Multiplayer** and confirm. Its page has two boxes: on the left the game (mode: campaign,
-everybody against everybody or teams; the players, 2 to 4; for the Versus modes the enemies or the heroes only, the
-lives and the pairs of the teams), on the right who plays (a name for each place, as in *Who is playing?*). Up/down go
-through the rows of a box, the shoulder buttons (or Tab) go to the other box, left/right change the selected row, each
-extra controller changes its own place; confirm or **Start** goes on to
+In the main menu choose **Multiplayer** and confirm. Its page has three columns: on the left the mode (campaign,
+everybody against everybody, teams, Sauron against all; up/down change it), in the middle the rules of that mode only
+(the players, 2 to 4; the campaign's enemies, allies and nightmare; for the Versus modes the enemies or the heroes only,
+the victory, the lives or the time, the pairs of the teams, the tournament), on the right who plays (a name for each
+place, as in *Who is playing?*, with the side each one is on). Up/down go through the rows of a column, the shoulder
+buttons (or Tab) go to the next column, left/right change the selected row, each extra controller changes its own
+place; confirm or **Start** goes on to
 the map. Players 1 and 2 choose their heroes as usual; then the third and fourth players choose theirs, one after the
 other, with their own controllers. In a level the extra players join right away. Use the same save slot for players 1
 and 2 to see everybody's progress. (`[Players] MultiplayerPage=0` gives back the two entries of before, **Co-op: N
@@ -233,6 +249,10 @@ With `[Debug] SimPads=3` one controller drives all four players instead: in the 
 move of player 1 (Start and Select excepted), in the menus player 1's controller serves whoever's turn it is. Four heroes
 on screen with one person at the controller, for videos and tests; not a way to play either.
 
+For tests with nobody at the controller: `[Debug] AutoKeys` presses buttons from a list once the title screen is up
+(see the example ini), `[Debug] OpenLevels=1` opens every place of the map and `MapPlace=<n>` starts on that place,
+and `[Debug] AutoFight=1` lets every player walk to the nearest enemy and fight on his own in the levels.
+
 ## Configuration
 
 `ROTKPlus.ini` (see `config/ROTKPlus.ini.example`, every key is documented there):
@@ -248,8 +268,11 @@ on screen with one person at the controller, for videos and tests; not a way to 
 | | `SingleEnemyFactor`, `SingleAllyFactor`, `MoreEnemiesMaxAlive` | the same for a single player; at most this many alive at once from one spawner (16) |
 | | `Unstick`, `FollowTeleports` | bring back stuck or far players (1); the third and fourth follow the level's moves of players 1 and 2 (1) |
 | | `MoreDraws` | room for 8192 items in the renderer's queue (1, default; with many enemies the HUD flickered) |
+| | `Nightmare`, `SingleNightmare` | the nightmare's degree in the campaign and in a single game: 0 off, 1 Brutal, 2 Infernal (also on the pages) |
+| | `Camera`, `CameraSwitchFix` | the camera frames the whole group (1); a camera change or frame check the whole group fails is done with players 1 and 2 (1) |
 | `[PvP]` | `Enabled`, `Players`, `Lives` | the Versus modes, their number of players, lives per player |
 | | `Teams`, `Enemies`, `Team1` | 2 vs 2 and heroes only (also changed from the menu); the two players of team 1 (`12`, `13`, `14`) |
+| | `OneVsAll`, `LoneDamage` | Sauron against all (also on the Multiplayer page); the lone player's blows on the others, in percent (150) |
 | | `ArenasOnly` | the map offers only the three arenas in Versus games (1, default) |
 | | `Rule`, `Time`, `Rounds` | last one standing (0) or timed (1), the minutes, the rounds of a tournament (1, 3, 5); also on the Multiplayer page |
 | | `TimedRespawn` | seconds on the ground in a timed game (5; the game's own is 10) |
@@ -267,6 +290,10 @@ on screen with one person at the controller, for videos and tests; not a way to 
 | | `CaptureIcons` | make the portraits from the game's own (1, default) |
 | `[General]` | `Language` | `auto`, `en`, `it`, `fr`, `de`, `es` or your own code |
 | | `FastText` | the mod's texts drawn in one go (1, default), also the game's own (2, tested on Windows and SteamOS), never (0) |
+| | `Costumes`, `SpecialSkins` | the heroes' other looks on the character select (1, default); Aragorn in armour, Sam and Frodo of Mount Doom in every level, for everybody (0; only here, not in the launcher) |
+| | `Eowyn`, `EowynVoice` | Éowyn in Faramir's place (1) or as a tenth hero (2), off by default; her voice from your own sounds, in percent (0) |
+| | `TwoTowersDisc` | your own The Two Towers (Xbox) disc image or its files: Sauron and the looks made from it |
+| | `MaxLevel` | the heroes' highest level, 20 (the game's) to 99 |
 | `[Log]` | `Detail`, `Keep` | detailed level trace (0, default); how many session logs to keep (0 = all) |
 | | `StatsBackups`, `CopyRotkFixLog` | dated copies of the statistics to keep (10); a copy of `ROTKFix.log` (1) |
 
@@ -337,11 +364,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how.
   reverse engineering the 2003 executable, writing the patches, and testing every feature in the game. The ROTKPlus
   logo, its icons and the launcher's pictures were made with AI image tools; they contain nothing of the game or of
   the films.
-- The ROTKPlus launcher and ROTK Fix are [Athelas and ROTK Fix](https://github.com/Shagg88/Athelas) by **Shagg** (MIT;
-  also at [SourceForge](https://sourceforge.net/projects/athelas/)), with our changes; his copyright notice is in
+- The ROTKPlus launcher and ROTK Fix are [Athelas and ROTK Fix](https://gitlab.com/shagg88/athelas) by **Shagg** (MIT),
+  with our changes; his copyright notice is in
   [`launcher/LICENSE`](launcher/LICENSE). The mod itself includes none of their files. ROTKPlus was not made or endorsed
   by Shagg. DXVK, SDL3, Dear ImGui, miniz, OpenAL Soft, DSOAL and the fonts keep their own licences
   ([`launcher/licenses`](launcher/licenses)).
+- Éowyn as a playable hero follows the way of Shagg's Xbox port in Athelas (MIT), brought to the PC's files. The
+  looks from The Two Towers follow [The Two Towers Recompiled](https://github.com/Gumpolas/TooTawersRecomp) by
+  Gumpolas and contributors (MIT), whose Extra Heroes found where that game keeps its characters.
 - *The Lord of the Rings: The Return of the King* is a trademark and a work of its respective owners (Electronic Arts,
   New Line Cinema, Warner Bros., the Tolkien Estate and others). ROTKPlus is an unofficial fan project, not affiliated
   with or endorsed by any of them. It contains no game code, data, art or sound; you need your own copy of the game.

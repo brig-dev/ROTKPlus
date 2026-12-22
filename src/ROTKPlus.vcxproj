@@ -8,14 +8,21 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Audio.cpp" />
+    <ClCompile Include="Boxes.cpp" />
     <ClCompile Include="Config.cpp" />
     <ClCompile Include="Coop.cpp" />
+    <ClCompile Include="Eowyn.cpp" />
+    <ClCompile Include="EowynBuild.cpp" />
+    <ClCompile Include="EowynScx.cpp" />
+    <ClCompile Include="TttBuild.cpp" />
     <ClCompile Include="Forward.cpp" />
     <ClCompile Include="Guard.cpp" />
     <ClCompile Include="HeroIndex.cpp" />
     <ClCompile Include="Icons.cpp" />
     <ClCompile Include="Hud.cpp" />
     <ClCompile Include="Lang.cpp" />
+    <ClCompile Include="Heroes.cpp" />
+    <ClCompile Include="Nightmare.cpp" />
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="Pads.cpp" />
     <ClCompile Include="Players.cpp" />

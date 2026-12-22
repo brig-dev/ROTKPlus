@@ -5,9 +5,19 @@
 // after gallery.inc. Nothing personal goes in these texts: the package is public.
 
 struct HiCard { const char *title, *text; };
-struct HiVersion { const char *ver, *date, *name, *summary; HiCard cards[6]; };
+struct HiVersion { const char *ver, *date, *name, *summary; HiCard cards[8]; };
 
 static const HiVersion k_hiVersions[] = {
+    { "1.5.2", "22/12/2026", "Heroes of the Ages",
+      "New heroes and looks, a nightmare for the brave and a camera that no longer stays on the ground.",
+      { { "Sauron", "The Dark Lord as an eleventh hero, from your own disc of The Two Towers, with the Witch-king, the Mouth of Sauron and a Ringwraith." },
+        { "Costumes", "Up and down on the character select: King Elessar, Merry of Rohan, Faramir of Gondor, Gandalf the Grey, Saruman, Isildur and more." },
+        { "Éowyn", "The shieldmaiden of Rohan, in Faramir's place or as a tenth hero of her own." },
+        { "Side by side", "Two looks of one hero in the same game: Legolas and Elrond, Aragorn and Isildur, Faramir and Éowyn." },
+        { "Nightmare", "Brutal or Infernal: harder blows and enemies ever more eager to hit you." },
+        { "The camera stands up", "At the Palantir with four players the camera no longer stays on the ground until the end." },
+        { "Room for the host", "A level full of enemies and allies, like the escape from Osgiliath at x7, no longer stops the game." },
+        { "Friends with other mods", "Another mod's files in the game's folder are set aside and put back, never lost." } } },
     { "1.5.1", "12/11/2026", "Four gems",
       "A new face for ROTKPlus, a smoother launcher and two fixes for four players.",
       { { "A new logo", "A star of four gems, one for each player, on the front page, in the header and as the icon." },
@@ -232,7 +242,7 @@ static void hi_story(App &a, SDL_Renderer *ren)
         ImGui::Unindent(S(24));
         ImGui::Dummy(ImVec2(0, S(2)));
     }
-    hi_heading("Our promises");
+    hi_heading("My promises");
     hi_cards(k_hiPromises, (int)(sizeof k_hiPromises / sizeof k_hiPromises[0]));
     ImGui::Dummy(ImVec2(0, S(6)));
     if (ImGui::Button("Support ROTKPlus on Ko-fi##hk")) ShellExecuteA(NULL, "open", ROTKPLUS_KOFI, NULL, NULL, SW_SHOWNORMAL);
@@ -266,7 +276,7 @@ static void hi_version(const HiVersion &v, int idx)
     hi_para(v.summary, C_TEXT, F_BODY);
     hi_heading("What it brings");
     int n = 0;
-    while (n < 6 && v.cards[n].title) n++;
+    while (n < 8 && v.cards[n].title) n++;
     hi_cards(v.cards, n);
     // every change, folded: the notes as they are written (in English)
     if (!g_hiNotesRead) hi_read_notes();
@@ -347,7 +357,7 @@ static void draw_history(App &a, ImVec2 size, SDL_Renderer *ren)
                           sel ? IM_COL32(30, 44, 72, 230) : IM_COL32(20, 28, 44, 180), false);
             ImU32 gem = i == 0 ? ImGui::GetColorU32(C_GOLD_H) : k_fsGem[(i - 1) % 4];
             hi_gem(tl, p0 + ImVec2(lineX, rowH * 0.5f), sel ? S(8) : S(6), gem, sel);
-            const char *t1 = i == 0 ? tr("Our story") : k_hiVersions[i - 1].ver;
+            const char *t1 = i == 0 ? tr("My story") : k_hiVersions[i - 1].ver;
             const char *t2 = i == 0 ? tr("How ROTKPlus was born") : tr(k_hiVersions[i - 1].name);
             float tx = lineX + S(28);
             tl->AddText(F_HEAD, hs, p0 + ImVec2(tx, S(10)), ImGui::GetColorU32(sel ? C_GOLD_H : C_TEXT), t1);

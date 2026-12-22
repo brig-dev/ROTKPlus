@@ -2,6 +2,14 @@
 ; Without this file the mod is OFF.
 
 [Coop]
+; the nightmare, chosen on the Multiplayer page (Nightmare) and on Who is playing? for a Single game (SingleNightmare):
+; 0 off, 1 Brutal, 2 Infernal. The enemies wait 12%, 5% of the game's time between two attacks on a player, those
+; within 24, 32 units of a player go for the players instead of the allies, they engage from 130%, 160% of their
+; distance, each player has room for more attackers at once (+3, +6),
+; and their hits on the players always do 200% (through ROTK Fix's filter of the hits).
+; Never in a versus game
+Nightmare=0
+SingleNightmare=0
 ; 1 = third and fourth player in co-op games (and the Versus modes, on the Multiplayer page); 0 = the mod does nothing
 Enabled=1
 ; MoreEnemies: 1 = more of the levels' common enemies in the co-op campaign (their spawners let out more, and the
@@ -30,6 +38,10 @@ FollowTeleports=1
 ; Camera: 1 = the co-op camera frames all the players (players 1 and 2 only during the level's scenes); 0 = the game's
 ; own framing of players 1 and 2, only to compare
 Camera=1
+; CameraSwitchFix: 1 = with 3 or 4 players, a camera change of the level, or the camera's own check that the
+; group is in the frame, that does not work with the whole group is done with players 1 and 2 (as with two players):
+; without it the camera could stay down on the ground at the Palantir until the end of the level; 0 = the game's own
+CameraSwitchFix=1
 ; MoreDraws: 1 = room for 8192 items in the renderer's queue (the game has 1024: with many enemies on screen the HUD, the
 ; texts and the enemies themselves flickered or vanished); 0 = the game's own
 MoreDraws=1
@@ -73,6 +85,14 @@ Enemies=1
 Lives=2
 ; the two players of team 1 in 2 vs 2, as digits: 12 = players 1 and 2 against 3 and 4; 13 or 14 for the other pairs
 Team1=12
+; Sauron against all (the Multiplayer page's mode, 3 or 4 players): 1 = the game chosen. Player 1 is alone and must
+; take Sauron or one of his (the Witch-king, the Mouth of Sauron, a Ringwraith) on the character select (with
+; TwoTowersDisc; without it any hero); Lone (2-4, for tests) makes another player the lone one, with any hero. He has
+; Lives times the number of his opponents, and his blows on them do LoneDamage percent (50-400, through ROTK Fix's
+; filter of the hits)
+OneVsAll=0
+Lone=0
+LoneDamage=150
 ; the victory: 0 = the last one standing (Lives), 1 = timed: no lives, the most knock-downs of opponents in Time minutes
 Rule=0
 Time=3
@@ -147,8 +167,43 @@ Language=auto
 ; texts drawn in one go instead of a letter at a time (the game's way, slow under DXVK: the mod's pages fell to
 ; 40-55 fps): 1 = the mod's texts (the default), 2 = also every text of the game (menus, HUD), 0 = as the game does
 FastText=1
+; the heroes' highest level: 20 = the game's (the default), up to 99. Past 20 each level needs 15,000 more experience
+; (the game's own rule); for now a level past 20 gives nothing more than the number and the level-up effect: life,
+; damage and moves come from what the shop sold
+MaxLevel=20
+; 1 = Aragorn in armour (as at the Black Gate), Frodo and Sam as at Mount Doom in every level; 0 = as in the game
+SpecialSkins=0
+; 1 = Eowyn in Faramir's place: chosen in his place on the character select, with his moves, sword, bow, level and
+; upgrades (she shares his saves). Her files are made at the first start from the game's own Pelennor Fields, in the
+; folder ROTKPlus_eowyn next to rotk.exe (about 110 MB; delete it to have them made again). From Shagg's Xbox port of
+; Athelas (MIT). 2 = Eowyn as a tenth hero: Faramir stays, she stands in turn with him on the character select (right
+; from Faramir brings her, left from her brings him back) and, chosen, plays in his place with his saves, level and
+; upgrades; she can be chosen where he can. 0 = Faramir as in the game
+Eowyn=0
+; Eowyn's voice, in percent: short sounds of your own in ROTKPlus_voices next to rotk.exe (16-bit WAV: eowyn_urlo.wav
+; for her combos and her death, eowyn_attacco.wav for a fierce attack, eowyn_breve.wav for a blow taken). 0 = none,
+; as in the game (the default); ROTKPlus ships no sound
+EowynVoice=0
+; 1 = on the character select up and down change the hero's look (King Elessar, Sam and Frodo as at Mount Doom, Merry
+; with and without his helm, Faramir as a soldier of Gondor, Eowyn with her helm and as a Rider of Rohan; Sauron's
+; Witch-king, Mouth of Sauron and Ringwraith), and the hero chosen so plays with it. 0 = as in the game
+Costumes=1
+; The Two Towers (the Xbox game): the path of the player's own disc image (ISO, American or European, the whole disc or
+; the game's partition) or of a folder with its files. With it,
+; Sauron, the eleventh hero, and the looks made from its characters are added (Gandalf the Grey, Saruman, Isildur,
+; Elrond, Boromir); nothing of that game is in ROTKPlus. The way of The Two Towers Recompiled (Gumpolas and
+; contributors, MIT), whose Extra Heroes found the characters
+TwoTowersDisc=
+; for tests, with the nightmare off ([Coop] Nightmare): the seconds an enemy waits between two attacks on a player, in
+; percent of the game's (an orc soldier waits 4.5 s, a shield 3 s, a captain 0.5 s), and the units around a player in
+; which the enemies leave the allies or their standing about and go for the nearest player
+EnemyWait=100
+EnemyAggro=0
 
 [Diag]
+; for testing only: 1 = the enemies' sheets (life, distances, waits) and their manners written at each level, and
+; every 30 s how many times the players were hit
+EnemyDefs=0
 ; for testing only: F9 in a level ends it with a victory (to look at the end-of-level screens without playing)
 VictoryKey=0
 ; for testing only: 1 = the game's audio streams (music, spoken lines) in the log: which ones play and which are
@@ -157,6 +212,13 @@ AudioLog=0
 ; for testing only: 1 = in a versus game with the heroes only the Black Gate's boss is created all the same (and fights),
 ; and the log gets the bones of its model and of the heroes, then its state every second
 BossBones=0
+; for testing only: 1 = every 2 s in a level the enemies around each player in the log (how many, how many after
+; that player, how many standing still, each one's type, state and target), to study why many of them wait
+EnemyAI=0
+; for testing only: 1 = the character select's figures and turntable in the log (very long); MenuScript=1 = the
+; character select's script calls in the log, each one once and again when its result changes
+CharSelProbe=0
+MenuScript=0
 
 [Debug]
 ; for testing only: 1 = players 2, 3 and 4 are driven by the keyboard, so the co-op can be tried without any controller
@@ -165,6 +227,22 @@ BossBones=0
 ; 3 = player 1's controller (or keyboard and mouse) drives players 2, 3 and 4: in the levels they move and fight together
 ; with player 1, in the menus it serves whoever's turn it is (one person, four heroes on screen, e.g. for videos)
 SimPads=0
+; for testing only: 1 = every hero can be chosen on the character select, Faramir too, in every level (the first
+; level's "Gandalf only" of the character select's script stays)
+OpenHeroes=0
+; for testing only: buttons pressed by ROTKPlus from the title screen on, for tests with no one at the PC, e.g.
+; "1500 start, 3000 cross, 2000 2:right, 4000 level, 1000 shot": each step waits its milliseconds, then presses a
+; button for player 1 (2:, 3:, 4: the others' records, in the levels; in the menus the other players' turns follow
+; player 1 with SimPads=3; up down left right triangle cross square circle r2 start select), a key (esc enter space, or
+; key3F with its DirectInput code, 3F = F5), takes a screenshot (shot), waits for a level to be under way (level) or for
+; a screen (mode3: the shop), or ends the level with a victory (victory). See src/Sim.cpp
+AutoKeys=
+; for testing only: 1 = every place of the map open; MapPlace = the place the map starts on (its number on the map,
+; e.g. 25 the Palantir of Sauron, 19 the Palantir of Saruman; -1 = the game's)
+OpenLevels=0
+MapPlace=-1
+; for testing only: 1 = in the levels every player walks to the nearest enemy and fights on his own
+AutoFight=0
 
 [Log]
 ; Every start of the game writes a new log, ROTKPlus_logs\ROTKPlus_<date>_<time>.log, and leaves the earlier ones alone.

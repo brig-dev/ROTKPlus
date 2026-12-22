@@ -2,6 +2,7 @@
 // game's code
 // Language: C++17, MSVC or mingw-w64 g++, Win32.
 #include "ROTKPlus.h"
+#include <share.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -51,12 +52,12 @@ static void OpenLogs()
         sprintf_s(path, "%s\\ROTKPlus_%04d-%02d-%02d_%02d-%02d-%02d%s.log", dir, t.wYear, t.wMonth, t.wDay,
                   t.wHour, t.wMinute, t.wSecond, suffix);
         if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) continue;   // restarted within the same second
-        fopen_s(&g_log, path, "w");
+        g_log = _fsopen(path, "w", _SH_DENYWR);   // (others may read it while the game runs)
         if (g_log) sprintf_s(g_logStamp, "%04d-%02d-%02d_%02d-%02d-%02d%s", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute,
                              t.wSecond, suffix);
     }
     sprintf_s(path, "%s\\ROTKPlus.log", g_dir);
-    fopen_s(&g_logLatest, path, "w");
+    g_logLatest = _fsopen(path, "w", _SH_DENYWR);
 }
 
 // [Log] Keep=N: keeps only the N newest session files (0, the default, never deletes anything), and as many copies of
@@ -243,13 +244,14 @@ static LONG CALLBACK CrashLogger(EXCEPTION_POINTERS* ep)
     GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                        (LPCSTR)(uintptr_t)c->Eip, &at);
     const bool inGame = c->Eip >= 0x401000 && c->Eip < 0x535000;
-    if (!inGame && at != self) return EXCEPTION_CONTINUE_SEARCH;
+    const bool nullCall = c->Eip < 0x10000;   // a call through a null pointer: its caller is on the stack
+    if (!inGame && !nullCall && at != self) return EXCEPTION_CONTINUE_SEARCH;
     // A vectored handler runs before the Guard blocks: an access violation that ROTKPlus itself expects and handles
     // (reading a character or a stream that may be gone) also arrives here. So only the first three are written, the
     // line about ROTKPlus included (it used to be written every time, before the count).
     static LONG once;
     if (InterlockedIncrement(&once) > 3) return EXCEPTION_CONTINUE_SEARCH;
-    if (!inGame) Log("CRASH inside ROTKPlus, at +%X from the start of the DLL (it may be one ROTKPlus handles itself)",
+    if (!inGame && !nullCall) Log("CRASH inside ROTKPlus, at +%X from the start of the DLL (it may be one ROTKPlus handles itself)",
                      (unsigned)(c->Eip - (uintptr_t)self));
     Log("CRASH at %08X (%s %08X)", c->Eip, er->ExceptionInformation[0] ? "write" : "read",
         (unsigned)er->ExceptionInformation[1]);
@@ -336,6 +338,43 @@ static bool OtherCopy(char* file, size_t fileSize, char* what, size_t whatSize)
     return false;
 }
 
+// The game stops drawing (Sleep(50) in 0x4BEFC0, nothing drawn) while its window is inactive (0x5C2371, set by
+// WM_ACTIVATE and WM_ACTIVATEAPP in 0x4B2450) or while the Direct3D device is lost (0x5C2370, set when Present gives
+// D3DERR_DEVICELOST, 0x4A5682; cleared after a Reset). The two look the same in ROTK Fix's log ("draws 0", 50 ms
+// frames): a thread looks at both every 100 ms and writes each change, with the program in front, so that a frozen
+// screen (14/11/2026: a white, distorted picture on the character select) can be told apart from a switch of window.
+static DWORD WINAPI PauseWatch(void*)
+{
+    uint8_t was[2] = { 0, 0 };
+    DWORD since = 0;
+    for (;;) {
+        Sleep(100);
+        const uint8_t now[2] = { *(volatile const uint8_t*)0x5C2370, *(volatile const uint8_t*)0x5C2371 };
+        if (now[0] == was[0] && now[1] == was[1]) continue;
+        char front[MAX_PATH] = "?";
+        DWORD pid = 0;
+        if (HWND w = GetForegroundWindow()) GetWindowThreadProcessId(w, &pid);
+        if (pid == GetCurrentProcessId()) strcpy_s(front, "the game");
+        else if (HANDLE p = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : nullptr) {
+            char path[MAX_PATH]; DWORD n = MAX_PATH;
+            if (QueryFullProcessImageNameA(p, 0, path, &n)) {
+                const char* base = strrchr(path, '\\');
+                strcpy_s(front, base ? base + 1 : path);   // (the program's name only: no window titles in the log)
+            }
+            CloseHandle(p);
+        } else if (!pid) strcpy_s(front, "none");
+        const DWORD t = GetTickCount();
+        if (!now[0] && !now[1])
+            Log("window: the game draws again after %.1f s (front: %s)", (t - since) / 1000.0, front);
+        else {
+            if (!was[0] && !was[1]) since = t;
+            Log("window: the game stops drawing: %s%s%s (front: %s)", now[1] ? "window inactive" : "",
+                now[0] && now[1] ? ", " : "", now[0] ? "Direct3D device lost" : "", front);
+        }
+        was[0] = now[0]; was[1] = now[1];
+    }
+}
+
 static void Start()
 {
     g_startTick = GetTickCount();
@@ -356,9 +395,11 @@ static void Start()
         return;
     }
     AddVectoredExceptionHandler(1, CrashLogger);
+    if (HANDLE t = CreateThread(nullptr, 0, PauseWatch, nullptr, 0, nullptr)) CloseHandle(t);
     LoadConfig();
     FastTextInstall(IniInt("General", "FastText", 1));
     SupportInstall(IniInt("Diag", "VictoryKey", 0) != 0);
+    NightmareInstall();
     AudioInstall(IniInt("Diag", "AudioLog", 0) != 0);
     SimInstall(IniInt("Debug", "SimPads", 0));
     if (g_cfg.coop) {
@@ -367,6 +408,9 @@ static void Start()
         SpawnersInstall();
     }
     else Log("co-op with 3 or 4 players is off ([Coop] Enabled=0)");
+    EowynInstall(g_cfg.coop);
+    if (IniInt("General", "Eowyn", 0) == 2) HeroesInstall();   // (the tenth hero: her own saves, level and upgrades)
+    EowynProbeInstall();
     PvpInstall();
 }
 

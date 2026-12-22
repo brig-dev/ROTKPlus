@@ -254,9 +254,13 @@ static int __cdecl HeroState(uint8_t* scene, int hero)
     if (*kMode == MODE_CHARSEL) g_csScene = scene;
     if (g_csTurn && *kMode == MODE_CHARSEL) {
         if (hero == 0) CharSelMarkScreen(scene);
-        if (hero == g_csSaved1 || hero == g_csSaved2 || (g_csSlot == 3 && hero == g_csChoice[2])) return 4;   // already taken: like the other players' choice
+        if ((hero == g_csSaved1 || hero == g_csSaved2 || (g_csSlot == 3 && hero == g_csChoice[2])) && !EowynFrontFree(hero, g_csSlot + 1))
+            return 4;   // (a hero with another character in front: Eowyn.cpp)   // already taken: like the other players' choice
     }
-    return GameFn((int(__cdecl*)(uint8_t*, int))&HeroStateOrig)(scene, hero);
+    const int state = GameFn((int(__cdecl*)(uint8_t*, int))&HeroStateOrig)(scene, hero);
+    // [Debug] OpenHeroes=1, for tests: a locked hero (1) offered all the same (5)
+    static const int open = IniInt("Debug", "OpenHeroes", 0);
+    return open && state == 1 && *kMode == MODE_CHARSEL ? 5 : state;
 }
 
 // --- per-turn pads in the menus -----------------------------------------------------------------
@@ -351,12 +355,15 @@ static void CharSelBeginTurn(int slot)
 }
 
 // from 0x47DF00 (player 1) and 0x47DF20 (player 2), replaced in Support.cpp: true = the choice belongs to an extra player
+int CharSelTurnPlayer(int player) { return g_csTurn && *kMode == MODE_CHARSEL ? g_csSlot + 1 : player; }
+
 bool CharSelOnChoice(int player, int hero)
 {
     if (!g_csTurn || *kMode != MODE_CHARSEL) return false;
     if (g_csLoadAt) return true;    // the extra player has already chosen: waiting for the next step
     if (player != 1) return true;   // in an extra player's turn player 2 does not choose (for safety)
-    if (hero < 0 || hero > 8 || hero == g_csSaved1 || hero == g_csSaved2 || (g_csSlot == 3 && hero == g_csChoice[2])) {
+    if (hero < 0 || hero > 8 || ((hero == g_csSaved1 || hero == g_csSaved2 || (g_csSlot == 3 && hero == g_csChoice[2])) &&
+                                 !EowynFrontFree(hero, g_csSlot + 1))) {
         Log("selection: player %d chose hero %d, already taken: the turn is repeated", g_csSlot + 1, hero);
         RawSetMode(MODE_CHARSEL);
         return true;
@@ -1264,6 +1271,8 @@ bool ScreensMapFilter(int& input)
     return !(g_recapClosedAt && (int)(GetTickCount() - g_recapClosedAt) < 500);
 }
 
+void ScreensGameAction(int action) { ((void(__cdecl*)(int))g_handler)(action); }
+
 static void __cdecl ActionFilter(int action)
 {
     // the Last game over the map after a versus game takes every action while it is open (confirm or back close it)
@@ -1275,6 +1284,9 @@ static void __cdecl ActionFilter(int action)
         if (PlayersRecapAction(action, slot) == 2) g_recapClosedAt = GetTickCount() | 1;
         return;
     }
+    // the character select: right and left on Faramir's and Éowyn's place, up and down on a hero with a second look
+    // are Eowyn.cpp's (the game does not get them)
+    if (*kMode == MODE_CHARSEL && EowynMenuAction(action)) return;
     if (g_clickLog < ClickLogMax && (action == 7 || action == 8)) {
         ++g_clickLog;
         Log("click log: action %d slot %u (mode %d, selected %s, handler %08X, page %s)", action,
@@ -1316,6 +1328,7 @@ static void __cdecl ActionFilter(int action)
         lastSlot = slot;
     }
     ((void(__cdecl*)(int))g_handler)(action);
+    if (*kMode == MODE_CHARSEL) EowynAfterAction(action);
 }
 
 // replaces 0x4EA1D0(handler): 0 = the default one (0x4EA0F0); returns the previous one

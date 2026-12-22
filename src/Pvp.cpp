@@ -44,6 +44,18 @@ static int  g_team[4] = { 0, 0, 1, 1 };   // team of each player ([PvP] Team1)
 static bool g_timed;       // [PvP] Rule=1: the most knock-downs in [PvP] Time minutes win, no lives
 static int  g_minutes = 3;
 static int  g_rounds = 1;  // [PvP] Rounds: 1, or a tournament at the best of 3 or 5 rounds
+// Sauron against all (the Multiplayer page, 16/11/2026): player 1 alone (team 1) against the others (team 0, the
+// Fellowship), with 3 or 4 players. Player 1 must take Sauron or one of his on the character select (the eleventh place:
+// Sauron, the Witch-king, the Mouth of Sauron, a Ringwraith; Eowyn.cpp, with The Two Towers' disc; without it any
+// hero); [PvP] Lone (1-4) makes another player the lone one, for tests. He has
+// [PvP] Lives times the number of his opponents, and his blows on the players do [PvP] LoneDamage percent (150; through
+// ROTK Fix's filter of the hits, PvpScaleHit). The rest is the 2 vs 2's: teammates don't hit each other, the side with
+// someone left wins.
+static bool g_oneVsAll;
+static int  g_lone;              // the lone player's slot, chosen at the start of every game (ChooseLone)
+static int  g_loneSet;           // [PvP] Lone: 1-4 forces it
+static int  g_loneDamage = 150;  // [PvP] LoneDamage
+static int  g_loneLives = 2;     // the lone player's lives in this game
 
 // --- the choice on the Versus entry: number of players, teams, enemies -------------------------------------------
 // Right goes forward, left back, round again. Kept in ROTKPlus.ini: [PvP] Players, Teams, Enemies.
@@ -96,6 +108,7 @@ void PvpConfigure(const MultiChoice& m)
     g_timed = m.timed;
     g_minutes = m.minutes < 1 ? 1 : m.minutes;
     g_rounds = m.rounds == 3 || m.rounds == 5 ? m.rounds : 1;
+    g_oneVsAll = m.oneVsAll && m.players >= 3;
     SetTeams(m.team1);
     if (!m.teams) IniWriteInt("PvP", "Players", m.players);
     IniWriteInt("PvP", "Teams", m.teams ? 1 : 0);
@@ -105,6 +118,7 @@ void PvpConfigure(const MultiChoice& m)
     IniWriteInt("PvP", "Rule", g_timed ? 1 : 0);
     IniWriteInt("PvP", "Time", g_minutes);
     IniWriteInt("PvP", "Rounds", g_rounds);
+    IniWriteInt("PvP", "OneVsAll", g_oneVsAll ? 1 : 0);
 }
 
 // the entry's text: "Versus: 3 players", "Versus: 2 vs 2", and ", heroes only" without the enemies
@@ -123,15 +137,16 @@ void PvpSetActive(bool on)
     if (on && !g_allowed) return;
     if (on) {
         const Choice& c = kChoices[ChoiceIndex()];
-        g_teams = c.teams;
+        if (!PlayersMultiEnabled() || c.players < 3) g_oneVsAll = false;   // (the old Versus entry has no such game)
+        g_teams = c.teams || g_oneVsAll;
         g_heroesOnly = !c.enemies;
         // timed games and tournaments are chosen on the Multiplayer page: without it (the old Versus entry) a game of
         // one round with lives, whatever the ini says
         if (!PlayersMultiEnabled()) { g_timed = false; g_rounds = 1; }
-        Log("pvp: versus mode on: %s, %s, %s, %d round(s)", c.teams ? "2 vs 2" : c.players == 2 ? "2 players" :
+        Log("pvp: versus mode on: %s%s, %s, %s, %d round(s)", g_oneVsAll ? "Sauron against all, " : "", c.teams ? "2 vs 2" : c.players == 2 ? "2 players" :
             c.players == 3 ? "3 players" : "4 players", c.enemies ? "with the enemies" : "heroes only",
             g_timed ? (std::to_string(g_minutes) + " minutes").c_str() : (std::to_string(g_lives) + " lives").c_str(), g_rounds);
-        if (c.teams) {
+        if (c.teams && !g_oneVsAll) {
             int a[2] = { 0, 0 }, b[2] = { 0, 0 }, na = 0, nb = 0;
             for (int i = 0; i < 4; ++i) {
                 if (g_team[i] == 0 && na < 2) a[na++] = i + 1;
@@ -477,6 +492,45 @@ static bool     g_sudden;             // a timed round tied when the time was up
 static DWORD    g_suddenMs;           // how long the sudden death has lasted (with the HUD on the screen)
 static DWORD    g_hudGoneAt;          // a timed round: since when the HUD is not drawn (the clock stands still)
 
+static int LivesOf(int k) { return g_oneVsAll && k == g_lone ? g_loneLives : g_lives; }
+
+// the character's name of the lone player ("Sauron", "Witch-king"), else his hero's
+static const char* HeroName(uint32_t c);
+static std::string LoneCharacter()
+{
+    const char* own = EowynCharacterName(g_lone + 1);
+    return own ? own : g_players[g_lone] ? HeroName(g_players[g_lone]) : "?";
+}
+
+// one against all, at the start of a game: who is alone, his team and his lives
+static void ChooseLone()
+{
+    if (!g_oneVsAll) return;
+    int lone = -1, n = 0;
+    for (int k = 0; k < 4; ++k) if (g_players[k]) ++n;
+    if (g_loneSet >= 1 && g_loneSet <= 4 && g_players[g_loneSet - 1]) lone = g_loneSet - 1;
+    if (lone < 0) lone = 0;
+    g_lone = lone;
+    for (int k = 0; k < 4; ++k) g_team[k] = k == lone ? 1 : 0;
+    g_loneLives = g_lives * (n > 1 ? n - 1 : 1);
+    Log("pvp: Sauron against all: player %d (%s) alone with %d lives against %d, his blows at %d%%", lone + 1,
+        LoneCharacter().c_str(), g_loneLives, n - 1, g_loneDamage);
+}
+
+bool PvpSauronGame() { return g_pvp && g_oneVsAll && (g_loneSet < 2 || g_loneSet > 4); }
+
+// ROTK Fix's filter of the hits (Nightmare.cpp): the lone player's blows on the other players
+void PvpScaleHit(const uint8_t* who, int* amount, const uint8_t* by)
+{
+    if (!g_oneVsAll || !g_pvp || !InCoop() || g_loneDamage == 100) return;
+    const uint32_t w = (uint32_t)(uintptr_t)who, b = (uint32_t)(uintptr_t)by;
+    if (!IsPlayer(w) || !IsPlayer(b) || PlayerNo(b) - 1 != g_lone || PlayerNo(w) - 1 == g_lone) return;
+    const int was = *amount;
+    *amount = (*amount * g_loneDamage + 50) / 100;
+    static int told;
+    if (told++ < 5) Log("pvp: a blow of the lone player %d -> %d", was, *amount);
+}
+
 static void StatusTexts()
 {
     g_txtRound = LangText(18, g_round);
@@ -517,6 +571,7 @@ static void ResetRound()
 static void ResetGame()
 {
     for (int i = 0; i < 4; ++i) { g_seenPlayers[i] = g_players[i]; g_roundWins[i] = 0; }
+    ChooseLone();
     ResetRound();
     g_round = 1;
     g_over = false;
@@ -581,7 +636,11 @@ static std::string TeamNames(int team)
 }
 
 static int ToneOf(int k) { return g_teams ? (g_team[k] == 0 ? 1 : 2) : 0; }   // the feed's colours: the Sun gold, the Moon blue
-static std::string SideName(int w) { return g_teams ? LangText(11 + w) : PlayerName(w); }   // a player, or a team
+static std::string SideName(int w)   // a player, or a team (one against all: the Fellowship, or the lone player)
+{
+    if (g_oneVsAll) return w == 1 ? PlayerName(g_lone) : LangText(29);
+    return g_teams ? LangText(11 + w) : PlayerName(w);
+}
 
 static unsigned SideMask(int w)   // the players of a winning side (a player, or a team)
 {
@@ -607,7 +666,11 @@ static void GameOver(int w)
     const unsigned mask = SideMask(w);
     const bool cup = g_rounds > 1 && w >= 0;
     std::string text;
-    if (cup) text = LangText(g_teams ? 22 : 19, 0, "", SideName(w).c_str());   // "... wins the Cup!"
+    if (cup) text = LangText(g_teams && !(g_oneVsAll && w == 1) ? 22 : 19, 0, "", SideName(w).c_str());   // "... wins the Cup!"
+    else if (w == 1 && g_oneVsAll) {
+        const std::string named = PlayersWinnerText(g_lone, LoneCharacter().c_str());
+        text = named.empty() ? LangText(4, g_lone + 1, LoneCharacter().c_str()) : named;
+    } else if (w == 0 && g_oneVsAll) text = LangText(8, 0, "", LangText(29).c_str()) + ": " + TeamNames(0);
     else if (w >= 0 && g_teams) text = LangText(8, 0, "", LangText(11 + w).c_str()) + ": " + TeamNames(w);
     else if (w >= 0) {
         const std::string named = PlayersWinnerText(w, HeroName(g_players[w]));
@@ -617,7 +680,7 @@ static void GameOver(int w)
     HudFeedClear();   // (the cup and the banner take the middle of the screen)
     PvpResult r;
     r.winners = mask;
-    r.teams = g_teams; r.heroesOnly = g_heroesOnly; r.timed = g_timed;
+    r.teams = g_teams && !g_oneVsAll; r.oneVsAll = g_oneVsAll; r.heroesOnly = g_heroesOnly; r.timed = g_timed;
     r.lives = g_lives; r.minutes = g_minutes; r.rounds = g_rounds;
     r.text = text;
     if (cup) {   // the Cup's score: the winner's rounds, then the best of the others
@@ -653,6 +716,7 @@ static void RoundOver(int w)
     if (g_round >= g_rounds * 2) { GameOver(tie ? -1 : lead); return; }   // too many drawn rounds: the leader
     std::string text;
     if (w < 0) text = LangText(17, g_round);
+    else if (g_oneVsAll) text = LangText(16, g_round, "", SideName(w).c_str());
     else if (g_teams) text = LangText(18, g_round) + ": " + LangText(8, 0, "", LangText(11 + w).c_str());
     else text = LangText(16, g_round, "", PlayerName(w).c_str());
     Banner(text, 4000, false);
@@ -760,8 +824,8 @@ static void __cdecl DieEnter(uint32_t x, uint32_t c, uint32_t y)
             if (by < 0) g_fellAt[i] = now | 1;   // fell by itself, or to the enemies (written a moment later, PvpFrame)
             if (!g_timed) {
                 ++g_deaths[i];
-                Log("pvp: player %d fell (%d of %d)", i + 1, g_deaths[i], g_lives);
-                if (g_deaths[i] >= g_lives) {
+                Log("pvp: player %d fell (%d of %d)", i + 1, g_deaths[i], LivesOf(i));
+                if (g_deaths[i] >= LivesOf(i)) {
                     g_out[i] = true;
                     g_outAt[i] = now;
                     if (by >= 0) PlayersPvpElim(by);
@@ -821,8 +885,12 @@ static int  g_arenaPlace = 3;   // the last arena selected on the map
 static bool ArenasOnly() { return g_allowed && g_arenas && g_pvp && InCoop(); }
 
 // replaces the calls of 0x4F11A0(place) (place open?) at 0x4F14D0, 0x4F1537, 0x4F17EA, 0x4F844E
+// [Debug] OpenLevels=1, for tests: every place of the map and every level open, whatever the save says
+static bool OpenLevels() { static const bool on = IniInt("Debug", "OpenLevels", 0) != 0; return on; }
+
 static uint32_t __cdecl MapPlaceOpen(int place)
 {
+    if (OpenLevels()) return 1;
     if (ArenasOnly()) return IsArena(place) ? 1 : 0;
     return ((uint32_t(__cdecl*)(int))0x4F11A0)(place);
 }
@@ -831,6 +899,7 @@ static uint32_t __cdecl MapPlaceOpen(int place)
 // heroes' availability (0x4825AD)
 static uint32_t __cdecl LevelOpen(int level, int coop)
 {
+    if (OpenLevels()) return 1;
     if (ArenasOnly()) return IsArena(level) ? 1 : 0;
     return ((uint32_t(__cdecl*)(int, int))0x482230)(level, coop);
 }
@@ -866,11 +935,17 @@ static int __cdecl MapMove(int input)
 static void __cdecl MapOpen()
 {
     ((void(__cdecl*)())0x4F1590)();
-    if (!ArenasOnly()) return;
     int& place = *(int*)0x8E57B4;
-    if (IsArena(place)) { g_arenaPlace = place; return; }
-    Log("pvp: map opened on place %d, moved to the arena %d", place, g_arenaPlace);
-    place = g_arenaPlace;
+    static const int debugPlace = IniInt("Debug", "MapPlace", -1);   // for tests: the map opened on that place
+    if (debugPlace >= 0 && debugPlace < 28 && !ArenasOnly()) {
+        Log("debug: map opened on place %d, moved to place %d ([Debug] MapPlace)", place, debugPlace);
+        place = debugPlace;
+    } else {
+        if (!ArenasOnly()) return;
+        if (IsArena(place)) { g_arenaPlace = place; return; }
+        Log("pvp: map opened on place %d, moved to the arena %d", place, g_arenaPlace);
+        place = g_arenaPlace;
+    }
     typedef void(__cdecl * ElemFn)(int, const char*, int);
     const char* const level = (const char*)0x540FB0;   // "SceneSelScreen.CurrLevelText", the game's own string
     const char* const path = (const char*)0x540FD0;    // "SceneSelScreen.pathText.CurrPathText"
@@ -1169,7 +1244,10 @@ static uint32_t __cdecl CreateActor(uint32_t tmpl, int spawned)
         if (type >= 0 && !IsHeroType(type) && *(const uint32_t*)(0x55ADB8 + type * 0x38 + 0x10) == 0x417760 && kept++ < 20)
             Log("pvp: heroes only, ally of type %X created", type);
     }
-    return ((uint32_t(__cdecl*)(uint32_t, int))0x412140)(tmpl, spawned);
+    const uint32_t made = ((uint32_t(__cdecl*)(uint32_t, int))0x412140)(tmpl, spawned);
+    EowynProbeCreated(tmpl, spawned, made);   // Eowyn.cpp: [Diag] CharSelProbe=1
+    EowynCreated(tmpl, made);                 // Eowyn.cpp: the menu's templates, for the tenth hero
+    return made;
 }
 
 // --- sound and music of the versus game -------------------------------------------------------------------------------
@@ -1260,7 +1338,7 @@ void PvpOnPlayerHit(int attacker, int victim, bool down)
         if (!g_over && g_phase == 0) {
             // the last life: "knocks out" (the fall may already have been counted, a moment before: it was waiting in
             // g_fellAt)
-            const bool last = !g_timed && (g_out[victim] || g_deaths[victim] + (fallen ? 0 : 1) >= g_lives);
+            const bool last = !g_timed && (g_out[victim] || g_deaths[victim] + (fallen ? 0 : 1) >= LivesOf(victim));
             HudFeed(LangText(last ? 23 : 13, 0, PlayerName(victim).c_str(), PlayerName(attacker).c_str()).c_str(),
                     ToneOf(attacker));
             if (g_timed) { ++g_score[attacker]; SuddenCheck(); }
@@ -1289,7 +1367,7 @@ static void StatusFrame()
         std::string t;
         if (g_timed) t = Count(g_score[k], g_txtPoint1, g_txtPoints);
         else if (g_out[k]) t = g_txtOut;
-        else t = Count((std::max)(0, g_lives - g_deaths[k]), g_txtLife1, g_txtLives);
+        else t = Count((std::max)(0, LivesOf(k) - g_deaths[k]), g_txtLife1, g_txtLives);
         HudBoxText(k, t.c_str(), !g_heroesOnly && !g_out[k], ToneOf(k));   // (the team's colour)
     }
     if (g_over) { HudStatus(0, nullptr, nullptr); HudClock(nullptr); HudRound(nullptr); return; }   // (the cup and the banner)
@@ -1298,7 +1376,7 @@ static void StatusFrame()
     if (g_teams) {   // the Sun's total, the Moon's: lives left, or points
         int t[2] = { 0, 0 };
         for (int k = 0; k < 4; ++k)
-            if (g_players[k]) t[g_team[k]] += g_timed ? g_score[k] : g_out[k] ? 0 : (std::max)(0, g_lives - g_deaths[k]);
+            if (g_players[k]) t[g_team[k]] += g_timed ? g_score[k] : g_out[k] ? 0 : (std::max)(0, LivesOf(k) - g_deaths[k]);
         parts[0] = std::to_string(t[0]); tones[0] = 1;
         parts[1] = std::to_string(t[1]); tones[1] = 2;
         n = 2;   // (Hud.cpp puts the clock, or a dash, between them)
@@ -1344,7 +1422,7 @@ void PvpFrame()
         g_startAt = (now + 1500) | 1;
         g_startStep = 0;
         g_notCreated = 0;
-        Log("pvp: versus game on %s: %s, %s, %s, %s", LevelCode().c_str(), g_teams ? "2 vs 2" : "everybody against everybody",
+        Log("pvp: versus game on %s: %s, %s, %s, %s", LevelCode().c_str(), g_oneVsAll ? "Sauron against all" : g_teams ? "2 vs 2" : "everybody against everybody",
             g_heroesOnly ? "heroes only" : "with the enemies", g_timed ? "timed" : "lives",
             g_rounds > 1 ? (g_rounds == 3 ? "best of 3" : "best of 5") : "one round");
     }
@@ -1388,8 +1466,11 @@ void PvpFrame()
         if (g_startStep == 0) PlayAudio(("Music_" + LevelCode()).c_str());
         if (g_teams && g_startStep < 2) {
             char banner[96];
-            lstrcpynA(banner, ("@" + LangText(9, 0, TeamNames(g_startStep).c_str(), LangText(11 + g_startStep).c_str())).c_str(),
-                      sizeof banner);
+            // one against all: the lone player first ("Alex (Sauron) against everybody!"), then the Fellowship
+            const std::string text = !g_oneVsAll ? LangText(9, 0, TeamNames(g_startStep).c_str(), LangText(11 + g_startStep).c_str())
+                : g_startStep == 0 ? LangText(30, 0, LoneCharacter().c_str(), PlayerName(g_lone).c_str())
+                : LangText(9, 0, TeamNames(0).c_str(), LangText(29).c_str());
+            lstrcpynA(banner, ("@" + text).c_str(), sizeof banner);
             HudBanner(banner, 3000);
             Log("pvp: banner \"%s\"", banner + 1);
             g_startAt = (now + 200) | 1;
@@ -1415,6 +1496,10 @@ void PvpInstall()
     g_allowed = IniInt("PvP", "Enabled", 1) != 0;
     g_lives = IniInt("PvP", "Lives", 2);
     if (g_lives < 1) g_lives = 1;
+    g_loneSet = IniInt("PvP", "Lone", 0);
+    g_loneDamage = IniInt("PvP", "LoneDamage", 150);
+    if (g_loneDamage < 50) g_loneDamage = 50;
+    if (g_loneDamage > 400) g_loneDamage = 400;
     g_arenas = IniInt("PvP", "ArenasOnly", 1) != 0;
     g_cheerEvery = IniInt("PvP", "CheerEvery", 1500);
     g_timed = IniInt("PvP", "Rule", 0) == 1;

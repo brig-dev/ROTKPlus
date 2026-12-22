@@ -1,7 +1,113 @@
 # Changelog
 
-## Unreleased
+## 1.5.2
 
+- No more crash when a level is full of characters (seen by a player in the Escape from Osgiliath with enemies and
+  allies x7). The game has 576 collision boxes, one for every body that can be touched; with all of them taken, the next
+  character's first move read from a box that was not there. A body without a box is now allowed for, and when fewer than
+  64 boxes are left the extra characters wait for room: never fewer at once than in the game itself. The log says how
+  few boxes were left at the end of a level.
+- An unplugged controller of player 3 or 4 is given back to the system (as in Athelas 1.9.4).
+- From Athelas 1.9.1 and 1.9.2, in the launcher: another mod's `d3d8.dll` or `dinput8.dll` is never lost when ROTK Fix is
+  put in or taken out, and if a file can't be copied (the game still running) the folder stays as it was; an update that
+  changes only the mod reaches the game's folder too; on Wine and Proton only the DLL settings the launcher made itself
+  are undone; the newest Vulkan on offer is asked for (Macs with MoltenVK).
+- The launcher's ROTK Fix takes these fixes from Athelas 1.9.0 (Shagg88/Athelas): the menus without stutter, the
+  subtitle outline as before, the last film frame of the credits fading out full screen, the Perfect Mode ring's glow
+  on the ring with a wide screen, no quitting when the Video options ask for 16-bit colour, the game's sound silent
+  while it is minimized (instead of a short loop of music), and a few safety fixes in the graphics.
+- Behind other windows (Alt-Tab) the game no longer stops with a white window and a loop of music: it goes on, and
+  stops only while minimized (`[Window] PauseInBackground = 1` stops it there as before, without the loop);
+  `[Window] MuteInBackground = 1` keeps it silent there. The launcher's two options now work.
+- The launcher no longer shows *Special looks* (`[General] SpecialSkins`): Aragorn in armour and Frodo and Sam of
+  Mount Doom are among the costumes each player chooses on the character select. The key still works in
+  `ROTKPlus.ini`, off by default.
+- Co-op with three or four players: at the Palantir of Sauron and of Saruman the camera could stay down on the ground,
+  among the characters, from a change of wave until the end of the level. The level changes camera only when the two
+  points it frames fit the new one, and keeps the camera at its last good place when they do not fit: with the whole
+  group framed, a player far from the others (one who fell and got up elsewhere) could block both for good. Now a change
+  that does not come within 1.5 s, and the frame check, use players 1 and 2 as in the game with two (`[Coop]
+  CameraSwitchFix`, on by default).
+- The Multiplayer page in three columns: the modes on the left (each with a line under its name), the rules of the
+  chosen mode only in the middle (each on two lines), who plays on the right with the side each one is on (Sun or
+  Moon, Sauron or the Fellowship); one line about the mode under them. With a fourth mode the page of two boxes had
+  grown crowded.
+- **Sauron against all**, a new Versus mode on the Multiplayer page, with 3 or 4 players: player 1 alone against the
+  others. On the character select he must take Sauron or one of his (the Witch-king, the Mouth of Sauron, a
+  Ringwraith; with The Two Towers' disc, otherwise any hero). He has the lives times the number of his
+  opponents (6 against three with 2 lives) and his blows on them hurt half again as much (`[PvP] LoneDamage`, 150%,
+  through ROTK Fix's filter of the hits). The game opens with "Alex (Sauron) against everybody!" and the Fellowship's
+  names; the Fellowship's players don't hit each other. Last one standing,
+  timed games and tournaments as in the other modes.
+- **Nightmare**, a harder campaign: a row on the Multiplayer page and on *Who is playing?* with Off, Brutal and
+  Infernal (`[Coop] Nightmare`, `SingleNightmare`; never in a Versus game). Their blows on the heroes
+  always do 200% (through ROTK Fix's filter of the hits; with a ROTK Fix without it the harder blows are left out); the
+  degrees differ by the enemies' eagerness: they wait 12 or 5% of the game's time between two attacks, those within
+  24 or 32 units of a player leave the allies and go for the nearest player, they engage from 130 or 160% of their
+  distance, and each player has room for more attackers at once (the game lets only a few enemies take a player as
+  their target: the others circle around; at Infernal up to the six it can hold). Two red marks and a line of help show the degree chosen.
+  `[General] EnemyWait` and `EnemyAggro` set the first two by hand, for tests.
+- **Sauron**, an eleventh hero (with `[General] TwoTowersDisc`): his figure of the Last Alliance, from the prologue of
+  The Two Towers, with his mace. He stands right of Gandalf on the character select (a turntable of eleven places),
+  plays with Gandalf's moves and has records of his own. His other looks come from this game: the Witch-king (Pelennor
+  Fields), the Mouth of Sauron and a Ringwraith (the Black Gate).
+- More looks from The Two Towers (with the disc): **Saruman** (on Gandalf), **Isildur** (on Aragorn), **Elrond** (on
+  Legolas) and **Boromir** (on Faramir), made on the player's PC from that game's models: re-posed, scaled and bound
+  to the hero's bones, with legs from a model of this game where theirs did not follow the hero (Isildur in a soldier
+  of Gondor's greaves, Elrond in Legolas'), coloured as their armour. Nothing of either game is in ROTKPlus. The
+  American disc and the European one (English, French, German, Spanish, Italian, Dutch: its levels compressed, in a
+  folder for each language, the same models under other keys) give the same looks; the full disc image (with its
+  video partition) is read as well as the game's partition alone.
+  Each start the mod writes `ROTKPlus_eowyn\TwoTowersDisc.txt` (the disc, the result, the looks made or missing): the
+  launcher shows under the disc's path whether it was imported (a green tick), only in part (what is missing), not
+  recognised, or not yet (at the game's next start). Without the disc the game plays as before, without Sauron's place
+  and the five looks, and **Sauron against all** stays dimmed on the Multiplayer page ("needs The Two Towers' disc").
+- **Characters together**: each player takes a place and a look on the character select, so two looks of the same
+  hero can play in one game (Legolas and Elrond, Aragorn and Isildur, Faramir and Éowyn); each has his own HUD face,
+  and after the level the score and the shop show the name and the picture of the player whose turn it is. The third
+  and fourth players may take a hero's other character too.
+- Heroes past the ninth (Éowyn with `Eowyn=2`, Sauron) have records of their own in each profile
+  (`ROTKPlus_heroes.sav`, next to the game's saves, which stay untouched).
+- Éowyn's voice: short sounds of the player's own in `ROTKPlus_voices` next to `rotk.exe` (16-bit WAV:
+  `eowyn_urlo.wav`, `eowyn_attacco.wav`, `eowyn_breve.wav`) played on her combos, fierce attacks and blows taken, at
+  `[General] EowynVoice` percent (0 by default: none, as in the game). ROTKPlus ships no sound.
+- The character select's labels (Player N, the hero and his look) are drawn by ROTKPlus: the right player's number
+  with three and four players, no labels over each other.
+- Log: when the game stops drawing (its window inactive or the Direct3D device lost) and when it draws again; the
+  crash report also catches a call through a null pointer. For tests, `[Debug] OpenLevels` and `MapPlace` start any
+  level of the map, `AutoFight` lets the players fight on their own (see TESTING).
+- **Eowyn** (`[General] Eowyn=1`, also in the launcher's Gameplay tab): chosen in Faramir's place on the character
+  select, she plays with his moves, sword and bow, his level and his upgrades (she shares his saves). Her mesh,
+  skeleton and textures come from the player's own Pelennor Fields, where she is the hero of the scenes: at the first
+  start ROTKPlus makes from the game's files Faramir's hero files with her in them, her figure on the character select
+  and her face on the HUD, in `ROTKPlus_eowyn` next to `rotk.exe`; nothing of the game is in ROTKPlus. The way of
+  Shagg's Xbox port of Athelas (MIT), brought to the PC's files.
+  `Eowyn=2` makes her a tenth hero instead: Faramir stays, and she stands on the character select in turn with him
+  (right from Faramir brings her, left from her brings him back; turning towards his place from Aragorn's side brings
+  her, from Merry's side him). Chosen, she plays in Faramir's place (his saves, level and upgrades) with her hero
+  file, her face and her name; chosen Faramir, the level is the game's. She can be chosen where Faramir can, in
+  co-op too. After the level the score and the shop show her name and, in the shop, her figure (the picture behind is
+  still Faramir's: the game has no picture of her). Her face on the HUD is made again from her blond hair (Shagg's
+  Xbox layout took the PC texture's red-brown hair round the face).
+- Éowyn as a tenth hero has a place of her own on the character select, between Faramir and Aragorn (ten places
+  around the turntable), without her helm by default; her statistics are her own (not Faramir's), in the mod's pages
+  and in the launcher. Her HUD face can be made from a picture of the player's: `ROTKPlus_eowyn_portrait.png` next to
+  `rotk.exe` (laid out as the game's 64x64 portraits); the picture also becomes ROTK Fix's high-resolution
+  replacement of her face and her icon in the statistics. ROTKPlus ships no picture.
+- `[General] Costumes=1` (by default): on the character select, up and down on Aragorn, Sam, Frodo and Éowyn show
+  their other looks (Aragorn in armour, Sam and Frodo as at Mount Doom, Merry in the armour of Rohan, Faramir as a
+  soldier of Gondor, Éowyn with her helm or as a soldier of Rohan); chosen so, the hero plays the level with it (the
+  game's Char_ArC, Char_SaC, Char_FrD, or hero files ROTKPlus makes from the player's own game).
+- `[General] TwoTowersDisc` (the player's own The Two Towers Xbox disc image, or its files): looks made from that
+  game's characters, starting with Gandalf the Grey for Gandalf. Its models are turned into this game's (its arms
+  raised level, scaled, bound to the hero's bones) on the player's PC; nothing of either game is in ROTKPlus. Thanks
+  to The Two Towers Recompiled (MIT), whose Extra Heroes found where the characters are.
+- `[General] SpecialSkins=1`: Aragorn in armour (his look at the Black Gate), Frodo and Sam as at Mount Doom, in
+  every level; also in the launcher's Gameplay tab.
+- `[General] MaxLevel` (20 to 99, 20 by default as in the game): the heroes' highest level. Past 20 each level needs
+  15,000 more experience, the game's own rule; for now a level past 20 gives only the number and the level-up effect.
+- `[Diag] EnemyAI=1` (for testing): the enemies around each player in the log every 2 s, to study why many of them
+  stand and wait.
 - Launcher, with a controller: the question "Update ROTKPlus?" can be answered (Update and Not now were left out of the
   controller's navigation, so neither button could be pressed; the cursor now starts on Update).
 - Launcher: the news of a newer version sits on the line of the settings' summary, in short when it doesn't fit; with a

@@ -63,6 +63,15 @@ installed correctly on your setup and the interesting part of your report is how
 10. **Who is playing?** (1.2 and later): after Single, or on the right of the Multiplayer page, does it show one row per
     player with the last line-up? Can each controller change its own row, and does Start lead to the hero selection with those names?
 
+11. **Nightmare** (1.5.2 and later): on the Multiplayer page (and on *Who is playing?* for a single game) choose Brutal
+    or Infernal. Do the enemies attack more, and more eagerly at Infernal? Is a degree too easy or too
+    hard in some level?
+12. **Looks** (1.5.2 and later): on the character select, do up and down change the look of the heroes that have
+    more than one, and does the hero play the level with it? With two or more players, take two looks of one hero
+    (Legolas and Elrond, Faramir and Éowyn): does each player get his own, with his own HUD face?
+13. **Sauron against all** (1.5.2 and later): on the Multiplayer page choose it with 3 or 4 players; player 1 takes
+    Sauron (or the Witch-king, the Mouth of Sauron, a Ringwraith). Is he alone, with more lives and harder blows? Is
+    the fight fair, too easy or too hard for him? Does the right side win?
 ## Things we especially want to know
 
 - Your edition and language of the game, and whether the mod's texts look right in it.
@@ -71,6 +80,8 @@ installed correctly on your setup and the interesting part of your report is how
 - Levels other than the first ones: levels with computer allies, long levels, the last levels, levels with cutscenes.
 - Athelas versions newer than 1.8.1, and ROTKPlus as an Athelas mod (the launcher's Mods tab).
 - Wide screens (21:9 and wider): the Fellowship pages were only seen at 16:9.
+- The camera with four players in levels where the camera follows rails (the Palantir, Minas Tirith): does it ever
+  stay low, or leave a player out of the picture for long?
 
 ## How to report
 

@@ -120,7 +120,11 @@ static void FindPad(int slot)
 {
     ExtraPad& e = g_ep[slot - 2];
     if (e.pad && pGamepadConnected(e.pad)) return;
-    if (e.pad) { Log("pad of player %d disconnected", slot + 1); e.pad = nullptr; }
+    if (e.pad) {   // our own open of it is given back too (as in Athelas 1.9.4, by Shagg: it was left open)
+        Log("pad of player %d disconnected", slot + 1);
+        if (pCloseGamepad) pCloseGamepad(e.pad);
+        e.pad = nullptr;
+    }
     const DWORD now = GetTickCount();
     if (now < e.nextScan) return;
     e.nextScan = now + 1000;

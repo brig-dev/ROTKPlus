@@ -624,7 +624,8 @@ static void draw_transition(App &a, ImVec2 size)
 }
 
 // ---- what the box's buttons do
-static int g_frBtn;   // with a controller: what is lit - 0 Play, 1 Settings, 2 Fellowship, 3 History, 4 Screenshots
+static int g_frBtn;   // with a controller: what is lit - 0 Play, 1 Settings, 2 Fellowship, 3 History, 4 Screenshots, 5 Exit,
+                      // 6 Ko-fi (the last two since 22/11/2026: on SteamOS they could not be pressed with the pad)
 static void open_settings(App &a, int libIndex)
 {
     if (libIndex >= 0) a.cur = libIndex;
@@ -1031,10 +1032,10 @@ static void draw_front(App &a, ImVec2 size, SDL_Renderer *ren)
     float bx = (size.x - playW) * 0.5f, by = y + S(2);   // (ROTKPlus: Play alone, Settings with the other buttons below)
     // With a controller, as in COGBox: LB / RB light Play or Settings, A (or Start) presses the lit one; X still
     // opens Settings straight away. Turning the carousel lights Play again.
-    // ROTKPlus: Play and the four rows of the menu, one after the other: down / RB the next, up / LB the one before
+    // ROTKPlus: Play, the four rows of the menu, Exit and Ko-fi, one after the other: down / RB the next, up / LB the one before
     if (padOn && !modal) {
         auto pressed = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, true); };
-        if (pressed(ImGuiKey_GamepadR1) || pressed(ImGuiKey_GamepadDpadDown) || pressed(ImGuiKey_GamepadLStickDown)) g_frBtn = std::min(4, g_frBtn + 1);
+        if (pressed(ImGuiKey_GamepadR1) || pressed(ImGuiKey_GamepadDpadDown) || pressed(ImGuiKey_GamepadLStickDown)) g_frBtn = std::min(6, g_frBtn + 1);
         if (pressed(ImGuiKey_GamepadL1) || pressed(ImGuiKey_GamepadDpadUp) || pressed(ImGuiKey_GamepadLStickUp)) g_frBtn = std::max(0, g_frBtn - 1);
     }
     bool padPress = padOn && !modal && (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false));
@@ -1112,7 +1113,7 @@ static void draw_front(App &a, ImVec2 size, SDL_Renderer *ren)
             if (clicked && enabled) hit = r;
         }
         if (padSet) hit = 0;   // (ROTKPlus: without the game too; A did nothing on it there, SteamOS test 09/11/2026)
-        if (padPress && g_frBtn >= 2) hit = g_frBtn - 1;   // A on a lit row
+        if (padPress && g_frBtn >= 2 && g_frBtn <= 4) hit = g_frBtn - 1;   // A on a lit row
         if (!modal && ImGui::IsKeyPressed(ImGuiKey_F, false)) hit = 1;
         if (!modal && ImGui::IsKeyPressed(ImGuiKey_H, false)) hit = 2;
         if (!modal && ImGui::IsKeyPressed(ImGuiKey_S, false)) hit = 3;
@@ -1129,17 +1130,26 @@ static void draw_front(App &a, ImVec2 size, SDL_Renderer *ren)
         }
     }
     const float smallH = S(30), smallY = size.y - S(57);
+    auto pad_lit = [&](float x, float w) {   // Exit or Ko-fi lit with a controller: the frame Play has
+        ImVec2 q0 = ImGui::GetWindowPos() + ImVec2(x, smallY), q1 = q0 + ImVec2(w, smallH);
+        float pulse = 0.65f + 0.35f * sinf((float)ImGui::GetTime() * 4.0f);
+        dl->AddRect(q0 - ImVec2(S(4), S(4)), q1 + ImVec2(S(4), S(4)), IM_COL32(169, 222, 244, (int)(230 * pulse)), S(6), S(2.5f));
+    };
+    const bool padLit = padOn && a.controllers > 0;
     {   // Exit, bottom right: closes the launcher; a game already started keeps running
         const float ew = S(100);
         ImGui::SetCursorPos(ImVec2(size.x - S(40) - ew, smallY));
-        if (orn_plate_button("Exit##exit", ImVec2(ew, smallH), true)) a.quit = true;
+        if (orn_plate_button("Exit##exit", ImVec2(ew, smallH), true) || (padPress && g_frBtn == 5)) a.quit = true;
+        if (padLit && g_frBtn == 5) pad_lit(size.x - S(40) - ew, ew);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Closes ROTKPlus. A game you started keeps running."));
     }
     {   // Ko-fi, bottom left: brig-dev's page, in the browser
         const char *kl = "Support on Ko-fi##kofi";
         float kw = ImGui::CalcTextSize(tr("Support on Ko-fi")).x + S(32);
         ImGui::SetCursorPos(ImVec2(S(40), smallY));
-        if (orn_plate_button(kl, ImVec2(kw, smallH), true)) ShellExecuteA(NULL, "open", ROTKPLUS_KOFI, NULL, NULL, SW_SHOWNORMAL);
+        if (orn_plate_button(kl, ImVec2(kw, smallH), true) || (padPress && g_frBtn == 6))
+            ShellExecuteA(NULL, "open", ROTKPLUS_KOFI, NULL, NULL, SW_SHOWNORMAL);
+        if (padLit && g_frBtn == 6) pad_lit(S(40), kw);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("ROTKPlus is and stays free: a coffee is only a thank-you."));
     }
     bool msg = !a.message.empty() && ImGui::GetTime() - a.messageAt < (a.messageBad ? 30.0 : 6.0);

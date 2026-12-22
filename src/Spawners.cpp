@@ -105,10 +105,25 @@ static uint32_t g_unique[64];
 static int      g_uniqueN;
 static bool IsUnique(uint32_t s) { for (int i = 0; i < g_uniqueN; ++i) if (g_unique[i] == s) return true; return false; }
 
+// how many a multiplied spawner had at once in the game's own data: that many always come out, the extra ones wait when
+// the game's collision boxes are nearly all taken (Boxes.cpp)
+struct OwnMost { uint32_t s; int most; };
+static OwnMost g_own[512];
+static int     g_ownN;
+static const int kBoxesKept = 64;   // free boxes left for the rest of the level (objects, arrows, searches)
+static bool    g_toldWait;
+static long    g_waits;
+
+static void OwnMostSet(uint32_t s, int most)
+{
+    for (int i = 0; i < g_ownN; ++i) if (g_own[i].s == s) { g_own[i].most = most; return; }
+    if (g_ownN < 512) g_own[g_ownN++] = { s, most };
+}
+
 static void NewLevelCheck()
 {
     const int level = *(const int*)0x562A54;
-    if (level != g_lastLevel) { g_lastLevel = level; g_lines = 0; g_uniqueN = 0; }
+    if (level != g_lastLevel) { g_lastLevel = level; g_lines = 0; g_uniqueN = 0; g_ownN = 0; }
 }
 
 static bool LogOk() { return g_lines++ < 400; }
@@ -143,7 +158,10 @@ static void OnSpawner(uint32_t s)
     if (unique && g_uniqueN < 64) g_unique[g_uniqueN++] = s;
     const float f = unique ? 1.0f : FactorOf(type);
     const int left2 = Scaled(left, f, false), most2 = Scaled(most, f, true);
-    if (f > 1.0f) Guard([&] { *(int*)(s + 4) = left2; *(int*)(s + 8) = most2; });
+    if (f > 1.0f) {
+        Guard([&] { *(int*)(s + 4) = left2; *(int*)(s + 8) = most2; });
+        OwnMostSet(s, most);
+    }
     if (LogOk())
         Log("spawners: level %d, spawner %d type %X%s: %d to come, %d at once%s -> %d, %d%s", *(const int*)0x562A54, id,
             type, unique ? " (one character: not multiplied)" : Common(type) ? "" : Ally(type) ? " (ally)" : " (not multiplied)",
@@ -154,7 +172,7 @@ typedef char(__cdecl* MakeFn)(uint32_t);
 static char __cdecl MakeSpawner(uint32_t rec)
 {
     const uint32_t before = *(const uint32_t*)kSpawners;
-    if (!before) g_uniqueN = 0;   // the level's first spawner: a new level (the same one played again too)
+    if (!before) g_uniqueN = g_ownN = 0;   // the level's first spawner: a new level (the same one played again too)
     const char r = ((MakeFn)0x48E120)(rec);
     const uint32_t s = *(const uint32_t*)kSpawners;
     if (s && s != before) OnSpawner(s);
@@ -177,6 +195,7 @@ static void __cdecl AfterCommand(uint32_t ev, uint32_t s)
     int v2 = v;
     if (cmd == 3 || cmd == 5) {
         v2 = Scaled(v, f, cmd == 5);
+        if (cmd == 5 && f > 1.0f) OwnMostSet(s, v);
         if (v2 != v) Guard([&] { *(int*)(s + off) = v2; });
     }
     if (LogOk()) {
@@ -184,6 +203,24 @@ static void __cdecl AfterCommand(uint32_t ev, uint32_t s)
         Log("spawners: script sets spawner %d (type %X) %s = %d", id, type, names[cmd], cmd == 0 ? (v & 1) : v);
         if (v2 != v) Log("spawners:     multiplied to %d", v2);
     }
+}
+
+// in place of 0x48DD70 (lets one character out of a spawner; false: not now, asked again later)
+typedef char(__cdecl* LetOutFn)(uint32_t);
+static char __cdecl LetOut(uint32_t s)
+{
+    if (BoxesFree() < kBoxesKept)
+        for (int i = 0; i < g_ownN; ++i)
+            if (g_own[i].s == s) {
+                if (*(const int*)(s + 0x10) < g_own[i].most) break;   // (never fewer than in the game)
+                ++g_waits;
+                if (!g_toldWait) {
+                    g_toldWait = true;
+                    Log("spawners: only %d collision boxes left of the game's 576: the extra characters wait", BoxesFree());
+                }
+                return 0;
+            }
+    return ((LetOutFn)0x48DD70)(s);
 }
 
 // replaces the tail jump 0x48DFE1 (jmp 0x48DE70): EAX the event, ECX the spawner
@@ -444,14 +481,19 @@ void LightsFrame()
         if (g_lightsLevel[0]) {
             Log("lights: level %s, at most %d lights (the game's room: 135), %d links taken (500), %d collision nodes (1024), "
                 "%d items in the renderer's queue (1024)", g_lightsLevel, g_maxLights, g_maxLinks, g_maxQueries, g_maxDraws);
+            Log("collision boxes: level %s, at least %d free of 576; extra characters made to wait %ld times", g_lightsLevel,
+                BoxesFewest(true), g_waits);
             PoolsLevelEnd(g_lightsLevel);
         }
         strcpy_s(g_lightsLevel, level);
         g_maxLights = g_maxLinks = g_maxQueries = g_maxDraws = 0;
-        g_toldLights = g_toldLinks = false;
+        g_toldLights = g_toldLinks = g_toldWait = false;
+        g_waits = 0;
+        BoxesFewest(true);
         g_lightsLogAt = GetTickCount();
     }
     if (!g_lightsLevel[0]) return;
+    BoxesFree();
     const int lights = *(const int*)0x5C019C, links = *(const int*)0x5BEBA0, queries = *(const int*)0x5BBA38;
     if (lights > g_maxLights) g_maxLights = lights;
     if (links > g_maxLinks) g_maxLinks = links;
@@ -478,6 +520,7 @@ void LightsFrame()
 void SpawnersInstall()
 {
     QueryReserveInstall();
+    BoxesInstall();
     MoreLightsInstall();
     MoreDrawsInstall();
     PoolWatchInstall();
@@ -497,6 +540,8 @@ void SpawnersInstall()
     bool ok = PatchDword(0x5660E0, 0x48E120, (uint32_t)(uintptr_t)&MakeSpawner);
     static const uint8_t jmpOld[] = { 0xE9, 0x8A, 0xFE, 0xFF, 0xFF };   // jmp 0x48DE70
     ok &= PatchJmp(0x48DFE1, jmpOld, sizeof jmpOld, (const void*)&CommandStub);
+    for (uintptr_t site : { (uintptr_t)0x489F04, (uintptr_t)0x48E021, (uintptr_t)0x48E0A9 })
+        ok &= PatchCall(site, 0x48DD70, (const void*)&LetOut);
     char how[64];
     if (!g_on) strcpy_s(how, "off (spawners only logged)");
     else if (g_factor < 0) strcpy_s(how, "by players (2: as in the game, 3: x1.5, 4: x2)");

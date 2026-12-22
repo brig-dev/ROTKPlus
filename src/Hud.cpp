@@ -218,12 +218,14 @@ static void DrawExtraBoxInner(void* a)
         if (uint8_t* e = (uint8_t*)hud[h.slot]) *(uint16_t*)(e + 0x74) = h.type == type;
     // bars and texts (0x4ECD00 fills the block)
     ((void(__cdecl*)(uint8_t*))kHudValues)(d->p);
-    if (g_row) { DrawBlockScaled((uint8_t*)d->root, (float)d->slot / (float)ActivePlayers(), &DrawPlain); return; }
+    const int owner = IconsHudOwner(d->slot + 1);   // (the third or the fourth player's box)
+    if (g_row) { DrawBlockScaled((uint8_t*)d->root, (float)d->slot / (float)ActivePlayers(), &DrawPlain); IconsHudOwner(owner); return; }
     *kOriginX += g_hudDx; *kOriginY += g_hudDy;
     g_halfLimit = -10.0f;
     GameFn(&DrawElementOrig)(d->root);
     g_halfLimit = 0.5f;
     *kOriginX -= g_hudDx; *kOriginY -= g_hudDy;
+    IconsHudOwner(owner);
 }
 
 static void DrawExtraHud(uint32_t root, int slot)
@@ -1016,9 +1018,15 @@ static void __cdecl DrawElement(uint32_t e)
     ++g_hudDraws;
     DrawsSample();   // Spawners.cpp: how full the renderer's queue is while it is being drawn
     ScreensSawElement(e);
+    // whose box this is (Icons.cpp: Faramir's own face in his box when Eowyn plays too): player 1's or 2's block
+    int owner = -1;
+    if (e && e == *(const uint32_t*)kHudA) owner = IconsHudOwner(1);
+    else if (e && e == *(const uint32_t*)kHudB) owner = IconsHudOwner(2);
     if (g_hudOn) DrawElementHud(e);
     else if (e) DrawMark(e);
     else GameFn(&DrawElementOrig)(e);
+    if (owner >= 0) IconsHudOwner(owner);
+    EowynAfterDraw(e);
     PlayersAfterDraw(e);
 }
 

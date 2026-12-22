@@ -11,7 +11,10 @@ struct FsDeed { std::string id, title, desc, when; };
 static std::vector<FsDeed> g_fsDeeds;
 static void fs_forget() { g_fsFor.clear(); g_fsDeeds.clear(); }
 
-static const char *const k_fsHero[9] = { "Aragorn", "Legolas", "Gimli", "Gandalf", "Sam", "Frodo", "Pippin", "Merry", "Faramir" };
+// Eowyn (9): ROTKPlus' tenth hero ([General] Eowyn=2), with statistics of her own; Sauron (10): the eleventh, his own
+// place on the turntable and his own records (Eowyn.cpp in the mod: EowynStatHero)
+static const int k_fsHeroes = 11;
+static const char *const k_fsHero[k_fsHeroes] = { "Aragorn", "Legolas", "Gimli", "Gandalf", "Sam", "Frodo", "Pippin", "Merry", "Faramir", "Eowyn", "Sauron" };
 static const struct { const char *code, *name; } k_fsLevel[] = {
     { "hel01", "Helm's Deep" }, { "ise01", "Road to Isengard" }, { "osg01", "Escape from Osgiliath" },
     { "pat01", "Paths of the Dead" }, { "pat03", "King of the Dead" }, { "min02", "The Southern Gate" },
@@ -97,7 +100,7 @@ static int fs_favourite(const FsPlayer &p)
 {
     int best = -1;
     long long n = 0;
-    for (int h = 0; h < 9; h++) {
+    for (int h = 0; h < k_fsHeroes; h++) {
         char k1[16], k2[16];
         snprintf(k1, sizeof k1, "Hero%d", h);
         snprintf(k2, sizeof k2, "Hero%dPvp", h);
@@ -502,14 +505,14 @@ static void fs_deeds(App &a)
 // The heroes' portraits: ROTKPlus makes them on the player's own PC from the game's HUD (ROTKPlus_icons\Hero<n>.raw in
 // the game folder: "RPI1", width and height as 32-bit numbers, then the pixels as B, G, R, A). Nothing of the game is
 // shipped: without the files (the mod not played yet) the rows just have no picture.
-static SDL_Texture *g_fsHeroTex[9];
-static bool g_fsHeroTried[9];
+static SDL_Texture *g_fsHeroTex[k_fsHeroes];
+static bool g_fsHeroTried[k_fsHeroes];
 static std::string g_fsHeroFor;
 static SDL_Texture *fs_hero_tex(const App &a, int hero)
 {
-    if (hero < 0 || hero > 8 || a.dir.empty()) return nullptr;
+    if (hero < 0 || hero >= k_fsHeroes || a.dir.empty()) return nullptr;
     if (g_fsHeroFor != a.dir) {
-        for (int i = 0; i < 9; i++) { if (g_fsHeroTex[i]) SDL_DestroyTexture(g_fsHeroTex[i]); g_fsHeroTex[i] = nullptr; g_fsHeroTried[i] = false; }
+        for (int i = 0; i < k_fsHeroes; i++) { if (g_fsHeroTex[i]) SDL_DestroyTexture(g_fsHeroTex[i]); g_fsHeroTex[i] = nullptr; g_fsHeroTried[i] = false; }
         g_fsHeroFor = a.dir;
     }
     if (g_fsHeroTried[hero]) return g_fsHeroTex[hero];
@@ -592,7 +595,7 @@ static bool fs_last_lines(std::string &title, std::vector<std::string> &lines)
         if (!f[4]) continue;
         int hero = atoi(f[1]);
         char l[160];
-        snprintf(l, sizeof l, "%s (%s): %s %s, %s %s", f[0], hero >= 0 && hero < 9 ? k_fsHero[hero] : "?", f[2],
+        snprintf(l, sizeof l, "%s (%s): %s %s, %s %s", f[0], hero >= 0 && hero < k_fsHeroes ? k_fsHero[hero] : "?", f[2],
                  tr(k == 3 ? "down" : "enemies"), f[4], tr(atoi(f[4]) == 1 ? "fall" : "falls"));
         lines.push_back(l);
     }
@@ -724,7 +727,7 @@ static void front_last_game(App &a, ImVec2 pos, ImVec2 sz)
         ImVec4 cc(p0.x, o.y + y, p0.x + cw - S(8), o.y + y + h);
         // two lines beside the portrait: the name, then the hero and the numbers (smaller); with two columns the
         // numbers are the enemies only, the falls don't fit
-        const char *hero = r.hero >= 0 && r.hero < 9 ? tr(k_fsHero[r.hero]) : "?";
+        const char *hero = r.hero >= 0 && r.hero < k_fsHeroes ? tr(k_fsHero[r.hero]) : "?";
         std::string line2 = std::string(hero) + "  \xc2\xb7  " + r.kills + (cols == 1 ? ",  " + r.falls : std::string());
         const float s1 = fs, s2 = fs * 0.84f;
         float tx = p0.x + side + S(10), mid = p0.y + side * 0.5f;
