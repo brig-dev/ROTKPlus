@@ -35,7 +35,7 @@ static int    g_mode;                            // [General] Eowyn: 1 in Farami
 static bool   g_on;                              // either
 static HANDLE g_done;                            // set when the files are ready (or not)
 static bool   g_hero, g_follower, g_menu, g_hud; // which ones are
-static const char kStampVersion[] = "eowyn 43";   // a new one makes them again
+static const char kStampVersion[] = "eowyn 44";   // a new one makes them again
 // the tenth hero's place on the turntable (below, with the tenth hero)
 static uint8_t* g_tt;            // the turntable that has her figure
 static uint32_t g_farFigure;     // its own 9th figure, Faramir's
@@ -65,8 +65,8 @@ struct Figure {
     const char* keep[5];    // its parts kept (none: all of them)
     bool arms;              // Faramir's sword, bow and arrow added (his looks)
     const char* hide[3];    // parts hidden on the turntable, as the game hides them on its own figures (0x456D70)
-    const char* level;      // the levels' package: the game's ("Data/Player/...") or ours, made from heroFile, in
-    const char* heroFile;   //   ROTKPlus_eowyn
+    const char* level;      // the levels' package: ours, made from heroFile, in ROTKPlus_eowyn (or the game's:
+    const char* heroFile;   //   "Data/Player/...")
     const char* heroMesh;
     const char* heroTextures;
     const char* title;      // its name (the same in every language), or
@@ -86,11 +86,16 @@ static Figure g_figs[FIG_COUNT] = {
     // parts), with Faramir's sword, bow and arrow as she has them, his voice quiet
     { "eowyn_rohan", 8, 9, 2, "Data/Game/hel/hel01.scw", "RARa", "rpaabda", "FARx", { "01", "05", "01ARCH000_HELM", "01SHLD000_SHLD" }, true,
       { kBow, kArrow }, "Char_Eowyn_rohan.scw", "Data/Player/Char_Far.scw", "FAR", "faramap", nullptr, 4 },
+    // The game's own second looks (Char_ArC, Char_SaC, Char_FrD: each for one level) on the heroes' own files: until 1.5.2
+    // the levels loaded those packages as they are, but their skeletons have keys of their own, and a level's moves for a
+    // hero (ladders, wheels, spears, the finishing blows) are bound to the key of his usual one: they were not found, and
+    // the hero slid along in his last pose (a player's report, 27/12/2026)
     { "aragorn", 0, 0, 1, "Data/Player/Char_ArC.scw", "ARAc", "arac", "ARAx", {}, false, { kBow, kArrow, kDagger },
-      "Data/Player/Char_ArC.scw", nullptr, nullptr, nullptr, nullptr, 5 },
+      "Char_Ara_king.scw", "Data/Player/Char_Ara.scw", "ARA", "argbow", nullptr, 5 },
     { "sam", 4, 4, 1, "Data/Player/Char_SaC.scw", "SAMc", "samc", "SAMx", {}, false, { kDagger, "01MELE000_PAN" },
-      "Data/Player/Char_SaC.scw", nullptr, nullptr, nullptr, nullptr, 0 },
-    { "frodo", 5, 5, 1, "Data/Player/Char_FrD.scw", "FROd", "froface", "FROx", {}, false, {}, "Data/Player/Char_FrD.scw", nullptr, nullptr, nullptr, nullptr, 1 },
+      "Char_Sam_mordor.scw", "Data/Player/Char_Sam.scw", "SAM", "sampan", nullptr, 0 },
+    { "frodo", 5, 5, 1, "Data/Player/Char_FrD.scw", "FROd", "froface", "FROx", {}, false, {},
+      "Char_Fro_mordor.scw", "Data/Player/Char_Fro.scw", "FRO", "froaface", nullptr, 1 },
     // Merry without his helm (Pelennor Fields' MERb, which has his hair as a part: his own textures); the game's Merry,
     // with his helm, is "Merry of Rohan" (kOwnTitle)
     { "merry_nohelm", 7, 7, 1, "Data/Game/pel/pel02.scw", "MERb", "maramap", "MERx", { "01", "01HAIR", "05" }, false, {},
@@ -214,7 +219,12 @@ static const char* const kPackage[11] = { "char_ara.scw", "char_leg.scw", "char_
 static const int kOwnTitle[11] = { -1, -1, -1, -1, -1, -1, -1, 2, -1, -1, -1 };   // Merry: Merry of Rohan
 static const char* const kArmsParts[] = { "01MELE000_SWD", kBow, kArrow };       // in his hero file
 static const char* const kMenuArmsParts[] = { "01MELE000_SWRD", kBow, kArrow };  // on his figure of the menu
-static const char* const kArmsTextures[] = { "faramapb", "faramapd", "faramape" };
+// the other looks' arms in the levels, the hero's own (their models have one sword, or have it in the body): the parts
+// kept of the look's model (none: as on the turntable) and those added, in the order of the hero's model
+struct LookArms { const char* look; const char* keep[2]; const char* parts[4]; };
+static const LookArms kLookArms[] = {
+    { "sam", {}, { "01MELE000_SWD", "01MELE000_STNG", kDagger, "01MELE000_PAN" } },
+    { "frodo", { "01", "05" }, { "01MELE000_STNG", "01MELE000_SWD", kDagger } } };
 
 static bool     g_turntable;     // the turntable is ours (Eowyn=2 or Costumes=1)
 static bool     g_costumes;      // [General] Costumes=1 (by default)
@@ -710,12 +720,11 @@ static void Build()
             std::vector<uint8_t> file, mesh, tex;
             eowyn::Pieces p;
             why.clear();
-            std::vector<std::string> keep, arms, menuArms, armsTex;
+            std::vector<std::string> keep, arms, menuArms;
             for (const char* k : f.keep) if (k) keep.push_back(k);
             if (f.arms) {
                 arms.assign(std::begin(kArmsParts), std::end(kArmsParts));
                 menuArms.assign(std::begin(kMenuArmsParts), std::end(kMenuArmsParts));
-                armsTex.assign(std::begin(kArmsTextures), std::end(kArmsTextures));
             }
             if (!ReadAll(InGame(f.file), file)) { Log("eowyn: %s not read", f.file); continue; }
             const bool found = eowyn::FindHeroPieces(file, f.mesh, f.textures, p, why);
@@ -764,7 +773,7 @@ static void Build()
                     }
             }
             if (!found ||
-                !eowyn::BuildCostume(fro, f.menu, p, mesh, why, keep, menuArms, f.arms ? "faramap" : nullptr, armsTex, &tex)) {
+                !eowyn::BuildCostume(fro, f.menu, p, mesh, why, keep, menuArms, f.arms ? "faramap" : nullptr, &tex)) {
                 Log("eowyn: no look %s for %s (%s)", f.name, kNames[f.hero], why.c_str());
                 continue;
             }
@@ -774,8 +783,14 @@ static void Build()
             if (f.heroFile) {   // its hero file, for the levels
                 std::vector<uint8_t> hero, built;
                 why.clear();
+                for (const LookArms& a : kLookArms) {
+                    if (strcmp(a.look, f.name)) continue;
+                    if (a.keep[0]) keep.clear();
+                    for (const char* k : a.keep) if (k) keep.push_back(k);
+                    for (const char* k : a.parts) if (k) arms.push_back(k);
+                }
                 if (!ReadAll(InGame(f.heroFile), hero) ||
-                    !eowyn::BuildLook(hero, f.heroMesh, f.heroTextures, p, keep, arms, armsTex, built, why, f.place == 9)) {
+                    !eowyn::BuildLook(hero, f.heroMesh, f.heroTextures, p, keep, arms, built, why, f.place == 9)) {
                     Log("eowyn: no hero file for the look %s (%s)", f.name, why.c_str());
                     continue;
                 }
@@ -1047,6 +1062,7 @@ void EowynInstall(bool coopHooksTheList)
     static const uint8_t textOld[] = { 0x8B, 0x44, 0x24, 0x0C, 0x8B, 0x4C, 0x24, 0x04 };
     bool ok = PatchJmp(0x4E3F00, textOld, sizeof textOld, (const void*)&Text);   // (her name, the looks' names)
     if (!coopHooksTheList) ok &= PatchCall(0x4BEDA1, 0x4E0690, (const void*)&LoadOnly);
+    BanksInstall();
     HANDLE t = g_done ? CreateThread(nullptr, 0, BuildThread, nullptr, 0, nullptr) : nullptr;
     if (t) CloseHandle(t);
     else if (g_done) SetEvent(g_done);
@@ -2419,6 +2435,7 @@ void EowynProbeCreated(uint32_t tmpl, int spawned, uint32_t made)
 
 void EowynProbeFrame()
 {
+    BanksFrame();
     // a character select opening: nobody has chosen her yet (a level started again without it, after a defeat, keeps
     // the choice)
     static int tenthMode = -1;

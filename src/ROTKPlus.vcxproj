@@ -8,6 +8,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Audio.cpp" />
+    <ClCompile Include="Banks.cpp" />
     <ClCompile Include="Boxes.cpp" />
     <ClCompile Include="Config.cpp" />
     <ClCompile Include="Coop.cpp" />

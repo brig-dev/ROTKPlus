@@ -37,17 +37,15 @@ bool BuildFigure(const std::vector<uint8_t>& fro03, const Pieces& her, std::vect
 bool FindHeroPieces(const std::vector<uint8_t>& file, const char* mesh_name, const char* texture_name, Pieces& out,
                     std::string& why);
 // keep: the parts kept (by name, the first ones in their order, empty: all); arms: parts of the menu's figure added
-// (its sword, bow and arrow), with its textures of those names into textures (else textures is the look's own)
+// (its sword, bow and arrow), with the textures they are drawn with into textures (else textures is the look's own)
 bool BuildCostume(const std::vector<uint8_t>& fro03, const char* menu_mesh, const Pieces& hero, std::vector<uint8_t>& mesh,
                   std::string& why, const std::vector<std::string>& keep = {}, const std::vector<std::string>& arms = {},
-                  const char* menu_textures = nullptr, const std::vector<std::string>& arm_textures = {},
-                  std::vector<uint8_t>* textures = nullptr);
+                  const char* menu_textures = nullptr, std::vector<uint8_t>* textures = nullptr);
 // a hero file (Char_Mer, Char_Far) with another look: that mesh on the hero's skeleton, its textures, the parts kept as
-// above, the hero's own arms parts added with their textures. Its moves, voice, level and upgrades stay the hero's
+// above, the hero's own arms parts added with their textures, in place of a sword the look has in its body. Its moves, voice, level and upgrades stay the hero's
 bool BuildLook(const std::vector<uint8_t>& hero_file, const char* hero_mesh, const char* hero_textures, const Pieces& look,
                const std::vector<std::string>& keep, const std::vector<std::string>& arms,
-               const std::vector<std::string>& arm_textures, std::vector<uint8_t>& out, std::string& why,
-               bool quiet_voice = false);   // (Éowyn's looks: Faramir's voice quiet, as BuildHero)
+               std::vector<uint8_t>& out, std::string& why, bool quiet_voice = false);   // (Éowyn's looks: Faramir's voice quiet, as BuildHero)
 // the game's shared file (GlobScen): Faramir's face on the HUD as hers (made from her face texture), in place
 // ROTKPlus: or from a picture of the player's (RGBA, any size, laid out as the game's 64 x 64: head and shoulders in its
 // top left 33 x 38), scaled to 64 x 64. face64 gets the face as put (RGBA), fingerprint ROTK Fix's for it (the name of

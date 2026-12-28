@@ -252,9 +252,10 @@ static int MostBone(const std::vector<uint8_t>& m, const char* part) {
     }
     return -1;
 }
-int DropBoneOnly(std::vector<uint8_t>& m, int bone) {
-    if (bone < 0 || m.size() < kSkin + 0x2B4 || U32(m, kSkin + 0x18) < 1) return 0;
-    const size_t hp = kSkin + U32(m, kSkin + kParts);   // the first part, her body
+int DropBoneOnly(std::vector<uint8_t>& m, int bone, uint32_t part = 0) {   // (part 0: the first, her body)
+    if (bone < 0 || m.size() < kSkin + 0x2B4 || U32(m, kSkin + 0x18) <= part || part >= 32) return 0;
+    const size_t hp = kSkin + U32(m, kSkin + kParts + part * 4);
+    if (hp + 0x78 > m.size() || U32(m, hp + 0x60) != U32(m, hp + 0x58) * 48) return 0;   // (not the shadow's part)
     const uint32_t nsub = U32(m, hp + 0x74);
     int dropped = 0;
     for (uint32_t s = 0; s < nsub && s < 20; s++) {
@@ -283,6 +284,34 @@ int DropBoneOnly(std::vector<uint8_t>& m, int bone) {
 }
 int DropHerSword(std::vector<uint8_t>& mesh, const std::vector<uint8_t>& his, const char* his_sword) {
     return DropBoneOnly(mesh, MostBone(his, his_sword));
+}
+// the same in every part of a look's model (the Black Gate's soldier has his sword in both of his body's parts), before
+// the hero's own arms are added
+int DropBakedSword(std::vector<uint8_t>& mesh, int weapon_bone) {
+    int dropped = 0;
+    for (uint32_t k = 0; mesh.size() > kSkin + kParts && k < U32(mesh, kSkin + 0x18) && k < 32; k++)
+        if (!Starts(mesh, kSkin + 0x9C + k * 16, "01MELE") && !Starts(mesh, kSkin + 0x9C + k * 16, "01RNGD"))   // (its arms' own parts stay)
+            dropped += DropBoneOnly(mesh, weapon_bone, k);
+    return dropped;
+}
+// the textures some parts of a model are drawn with (each submesh's name at +0x20), that a pack does not have
+std::vector<std::string> TexturesToAdd(const std::vector<uint8_t>& mesh, const std::vector<std::string>& parts,
+                                       const std::vector<uint8_t>& pack) {
+    std::vector<std::string> out;
+    for (uint32_t k = 0; mesh.size() > kSkin + kParts + 128 && k < U32(mesh, kSkin + 0x18) && k < 32; k++) {
+        const char* name = reinterpret_cast<const char*>(&mesh[kSkin + 0x9C + k * 16]);
+        if (std::find(parts.begin(), parts.end(), std::string(name, strnlen(name, 16))) == parts.end()) continue;
+        const size_t hp = kSkin + U32(mesh, kSkin + kParts + k * 4);
+        const uint32_t subs = std::min<uint32_t>(U32(mesh, hp + 0x74), 20);
+        for (uint32_t s = 0; s < subs; s++) {
+            const size_t at = hp + 0x78 + size_t(s) * 0x40 + 0x20;
+            if (at + 8 > mesh.size()) break;
+            const std::string t(reinterpret_cast<const char*>(&mesh[at]), strnlen(reinterpret_cast<const char*>(&mesh[at]), 8));
+            scx::Texture found;
+            if (!t.empty() && !scx::FindTexture(pack, t.c_str(), found) && std::find(out.begin(), out.end(), t) == out.end()) out.push_back(t);
+        }
+    }
+    return out;
 }
 
 std::vector<uint8_t> FirstParts(const std::vector<uint8_t>& mesh, uint32_t n) {
@@ -379,7 +408,8 @@ bool BuildHero(const std::vector<uint8_t>& faramir, const Pieces& her, std::vect
     }
     // his sword, his bow and its arrow (the bow shown when he shoots), with the textures they are drawn with
     std::vector<uint8_t> textures = her.textures;
-    std::vector<uint8_t> armed = mesh, armed_tex = scx::AddTextures(her.textures, h.texture_data, {"faramapb", "faramapd", "faramape"});
+    std::vector<uint8_t> armed = mesh, armed_tex = scx::AddTextures(her.textures, h.texture_data,
+        TexturesToAdd(h.mesh_data, {"01MELE000_SWD", "01RNGD000_BOW", "01RNGD000_ARRO"}, her.textures));
     if (!armed_tex.empty() && AddParts(armed, h.mesh_data, {"01MELE000_SWD", "01RNGD000_BOW", "01RNGD000_ARRO"})) {
         mesh.swap(armed);
         textures.swap(armed_tex);
@@ -416,7 +446,8 @@ bool BuildFigure(const std::vector<uint8_t>& fro03, const Pieces& her, std::vect
     if (with_helm && swordOut) DropHerSword(*with_helm, h.mesh_data, "01MELE000_SWRD");
     textures = her.textures;
     // his bow and arrow (the shop's moves of the bow show them; on the turntable they are hidden as on his figure)
-    std::vector<uint8_t> tex = scx::AddTextures(her.textures, h.texture_data, {"faramapb", "faramapd", "faramape"});
+    std::vector<uint8_t> tex = scx::AddTextures(her.textures, h.texture_data,
+        TexturesToAdd(h.mesh_data, {"01MELE000_SWRD", "01RNGD000_BOW", "01RNGD000_ARRO"}, her.textures));
     if (tex.empty()) tex = scx::AddTextures(her.textures, h.texture_data, {"faramapd", "faramape"});
     if (!tex.empty()) {
         std::vector<uint8_t> a = mesh, b = with_helm ? *with_helm : std::vector<uint8_t>();
@@ -470,7 +501,7 @@ std::vector<const char*> Names(const std::vector<std::string>& v) {
 
 bool BuildCostume(const std::vector<uint8_t>& fro03, const char* menu_mesh, const Pieces& hero, std::vector<uint8_t>& mesh,
                   std::string& why, const std::vector<std::string>& keep, const std::vector<std::string>& arms,
-                  const char* menu_textures, const std::vector<std::string>& arm_textures, std::vector<uint8_t>* textures) {
+                  const char* menu_textures, std::vector<uint8_t>* textures) {
     auto res = scx::Read(fro03);
     His h;
     h.mesh = Find(fro03, res, "scbm", [&](const std::vector<uint8_t>& d) { return Starts(d, kMeshName, menu_mesh); }, h.mesh_data);
@@ -491,7 +522,8 @@ bool BuildCostume(const std::vector<uint8_t>& fro03, const char* menu_mesh, cons
     if (!arms.empty() && menu_textures && textures) {
         std::vector<uint8_t> tex;
         Find(fro03, res, "txfs", [&](const std::vector<uint8_t>& d) { return Starts(d, kTextureName, menu_textures); }, tex);
-        std::vector<uint8_t> armed = mesh, armed_tex = tex.empty() ? tex : scx::AddTextures(hero.textures, tex, arm_textures);
+        std::vector<uint8_t> armed = mesh, armed_tex = tex.empty() ? tex : scx::AddTextures(hero.textures, tex, TexturesToAdd(h.mesh_data, arms, hero.textures));
+        DropBakedSword(armed, MostBone(h.mesh_data, "01MELE000_SWRD"));
         if (!armed_tex.empty() && AddParts(armed, h.mesh_data, Names(arms))) {
             mesh.swap(armed);
             textures->swap(armed_tex);
@@ -505,7 +537,7 @@ bool BuildCostume(const std::vector<uint8_t>& fro03, const char* menu_mesh, cons
 
 bool BuildLook(const std::vector<uint8_t>& hero_file, const char* hero_mesh, const char* hero_textures, const Pieces& look,
                const std::vector<std::string>& keep, const std::vector<std::string>& arms,
-               const std::vector<std::string>& arm_textures, std::vector<uint8_t>& out, std::string& why, bool quiet_voice) {
+               std::vector<uint8_t>& out, std::string& why, bool quiet_voice) {
     auto res = scx::Read(hero_file);
     His h;
     if (!FindHis(hero_file, res, hero_mesh, hero_textures, h, why)) return false;
@@ -519,7 +551,10 @@ bool BuildLook(const std::vector<uint8_t>& hero_file, const char* hero_mesh, con
     mesh = KeepParts(mesh, keep);
     std::vector<uint8_t> textures = look.textures;
     if (!arms.empty()) {
-        std::vector<uint8_t> armed = mesh, armed_tex = scx::AddTextures(look.textures, h.texture_data, arm_textures);
+        // (a sword of the look's own in its body's part could be neither hidden nor lit: seen in the hand of Faramir as a
+        // soldier of Gondor while he drew the bow, 27/12/2026)
+        std::vector<uint8_t> armed = mesh, armed_tex = scx::AddTextures(look.textures, h.texture_data, TexturesToAdd(h.mesh_data, arms, look.textures));
+        DropBakedSword(armed, MostBone(h.mesh_data, "01MELE000_SWD"));
         if (!armed_tex.empty() && AddParts(armed, h.mesh_data, Names(arms))) {
             mesh.swap(armed);
             textures.swap(armed_tex);
@@ -797,8 +832,8 @@ bool Renumber(std::vector<uint8_t>& file, uint32_t first, uint32_t shift, std::s
         const size_t at = k8 ? 8 : 0x80;
         if (d.size() < at + 4) continue;
         uint32_t key = U32(d, at);
-        if (!key || (key >> 24) != 0) continue;
-        key |= uint32_t(keyByte) << 24;
+        if (!key || ((key >> 24) != 0 && (key >> 24) != 0x5E)) continue;   // (0x5E: Éowyn's file, for its solo copy)
+        key = (key & 0xFFFFFF) | uint32_t(keyByte) << 24;
         std::memcpy(&d[at], &key, 4);
         keyed.push_back(std::move(d));
         rep.push_back({i, &keyed.back()});

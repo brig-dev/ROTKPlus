@@ -1635,3 +1635,11 @@ Not imported: the disc was not recognised (the American or European Xbox disc is
 Not imported yet: it is done at the next start of the game = Aún no importado: se hace en el próximo inicio del juego
 Not imported: Costumes is off = No importado: Trajes está desactivado
 Gandalf the Grey = Gandalf el Gris
+Every hero, every ladder = Cada héroe, cada escalera
+The costumes now do everything the heroes do: ladders, wheels, spears and finishing blows. = Los trajes ya hacen todo lo que hacen los héroes: escaleras, ruedas, lanzas y golpes de gracia.
+Ladders and wheels = Escaleras y ruedas
+King Elessar, Sam and Frodo of Mordor, Éowyn and Dernhelm climb, turn, throw and strike as they should. = El rey Elessar, Sam y Frodo de Mordor, Éowyn y Dernhelm trepan, giran, lanzan y golpean como deben.
+Two of one hero = Dos del mismo héroe
+The second player with the same hero has all the moves of the level too. = El segundo jugador con el mismo héroe también tiene todos los movimientos del nivel.
+An arrow, not a sword = Una flecha, no una espada
+Faramir of Gondor puts his sword away when he draws the bow. = Faramir de Gondor guarda la espada cuando tensa el arco.

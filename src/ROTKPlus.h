@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-#define ROTKPLUS_VERSION "1.5.2"
+#define ROTKPLUS_VERSION "1.5.3"
 
 // --- one source for MSVC and g++ ----------------------------------------------------------------------------------
 // Inline assembly, Intel syntax, one instruction per ASM(...) line between ASM_BEGIN and ASM_END: MSVC reads every line
@@ -129,6 +129,10 @@ void SpawnersConfigure(bool single, int factorTenths, int allyTenths);   // alli
 void BoxesInstall();
 int  BoxesFree();
 int  BoxesFewest(bool reset);
+
+// --- Banks.cpp: a level's moves for the skeletons with a key of ours (Éowyn, two players with one hero) ----------
+void BanksInstall();
+void BanksFrame();
 
 // --- Pads.cpp: controllers of the third and fourth player (SDL3) -----------------------------------------------
 bool PadsInstall(const char* padName);

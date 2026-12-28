@@ -10,7 +10,7 @@
 set -e
 cd "$(dirname "$0")"
 CXX="${CXX:-i686-w64-mingw32-g++}"
-SRC="src/Audio.cpp src/Boxes.cpp src/Config.cpp src/Coop.cpp src/Guard.cpp src/HeroIndex.cpp src/Hud.cpp src/Icons.cpp src/Lang.cpp
+SRC="src/Audio.cpp src/Banks.cpp src/Boxes.cpp src/Config.cpp src/Coop.cpp src/Guard.cpp src/HeroIndex.cpp src/Hud.cpp src/Icons.cpp src/Lang.cpp
      src/Main.cpp src/Pads.cpp src/Players.cpp src/Pvp.cpp src/Screens.cpp src/Sim.cpp src/Spawners.cpp src/Support.cpp
      src/Eowyn.cpp src/EowynBuild.cpp src/EowynScx.cpp src/TttBuild.cpp src/Heroes.cpp src/Nightmare.cpp"
 echo "Building ROTKPlus.dll with $CXX..."

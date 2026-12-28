@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.5.3
+
+- The costumes use everything a level has: ladders, wheels and switches, the spears lying around, the finishing blow on
+  a fallen enemy. King Elessar, Sam and Frodo of Mordor, Eowyn and Dernhelm slid along in their last pose there, or did
+  not strike (reported by a player, with a precise list of who could and who could not). Those moves are in each level's
+  file, bound to the skeleton of the game's own hero, and these looks had a skeleton with another key. King Elessar and
+  the two of Mordor are now made on the heroes' usual skeletons, and a level's moves are also given to the skeletons that
+  must keep a key of their own.
+- The same for two players with one hero in different looks (Aragorn and King Elessar, Faramir and Eowyn): the second
+  one's skeleton has a key of its own, so it lacked those moves too.
+- Faramir as a soldier of Gondor no longer holds his sword in place of the arrow when he shoots: that model has a sword
+  drawn into its body, and it is taken out where Faramir's own sword, bow and arrow are put in.
+- Sam of Mordor has all of Sam's arms in the levels (sword, Sting, dagger, pan), Frodo of Mordor his Sting and dagger.
+- The sword of Faramir's other looks and of Eowyn had lost one of its textures.
+- The log says at the start of every level how many moves each hero's skeleton has.
+- The looks' files in `ROTKPlus_eowyn` are made again at the first start (a few seconds, once).
+
 ## 1.5.2
 
 - No more crash when a level is full of characters (seen by a player in the Escape from Osgiliath with enemies and

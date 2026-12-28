@@ -8,6 +8,11 @@ struct HiCard { const char *title, *text; };
 struct HiVersion { const char *ver, *date, *name, *summary; HiCard cards[8]; };
 
 static const HiVersion k_hiVersions[] = {
+    { "1.5.3", "28/12/2026", "Every hero, every ladder",
+      "The costumes now do everything the heroes do: ladders, wheels, spears and finishing blows.",
+      { { "Ladders and wheels", "King Elessar, Sam and Frodo of Mordor, Éowyn and Dernhelm climb, turn, throw and strike as they should." },
+        { "Two of one hero", "The second player with the same hero has all the moves of the level too." },
+        { "An arrow, not a sword", "Faramir of Gondor puts his sword away when he draws the bow." } } },
     { "1.5.2", "22/12/2026", "Heroes of the Ages",
       "New heroes and looks, a nightmare for the brave and a camera that no longer stays on the ground.",
       { { "Sauron", "The Dark Lord as an eleventh hero, from your own disc of The Two Towers, with the Witch-king, the Mouth of Sauron and a Ringwraith." },
