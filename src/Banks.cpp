@@ -22,6 +22,7 @@
 struct BankCopy {
     uint8_t* rig;                    // the skeleton of ours it was given to (null: gone)
     uint8_t* data;
+    uint32_t size;
     std::vector<uint32_t*> slots;    // the skeleton's places that hold one of its animations
 };
 struct BankGroup {
@@ -94,7 +95,7 @@ static int Attach(BankCopy& c)
 
 static void Detach(BankCopy& c)
 {
-    const uint32_t from = (uint32_t)(uintptr_t)c.data, to = from + (uint32_t)_aligned_msize(c.data, 16, 0);
+    const uint32_t from = (uint32_t)(uintptr_t)c.data, to = from + c.size;
     if (c.rig && RigLoaded(c.rig))
         for (uint32_t* slot : c.slots) if (*slot >= from && *slot < to) *slot = 0;   // (another bank's since: not ours to clear)
     c.slots.clear();
@@ -118,7 +119,7 @@ static void* __cdecl BankLoad(uint8_t* res, uint8_t* flag)
             uint8_t* data = (uint8_t*)_aligned_malloc(size, 16);
             if (!data) break;
             memcpy(data, raw, size);
-            g.copies.push_back({ RigAt(i), data, {} });
+            g.copies.push_back({ RigAt(i), data, size, {} });
         }
     LeaveCriticalSection(&g_banksLock);
 
